@@ -8,14 +8,36 @@
 import SwiftUI
 
 struct ContentView: View {
+    @StateObject private var plantStore = PlantStore()
+    
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        TabView {
+            HomeView()
+                .tabItem {
+                    Image(systemName: "house.fill")
+                    Text("Главная")
+                }
+            
+            PlantsListView()
+                .tabItem {
+                    Image(systemName: "leaf.fill")
+                    Text("Растения")
+                }
+            
+            CalendarView()
+                .tabItem {
+                    Image(systemName: "calendar")
+                    Text("Календарь")
+                }
+            
+            SettingsView()
+                .tabItem {
+                    Image(systemName: "gearshape.fill")
+                    Text("Настройки")
+                }
         }
-        .padding()
+        .environmentObject(plantStore)
+        .accentColor(AppTheme.primaryColor)
     }
 }
 
