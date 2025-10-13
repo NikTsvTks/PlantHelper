@@ -227,7 +227,13 @@ struct PlantRowView: View {
             
             if showWaterButton && plant.needsWatering {
                 Button(action: {
-                    plantStore.waterPlant(plant)
+                    Task {
+                        do {
+                            try await plantStore.waterPlant(plant)
+                        } catch {
+                            print("Failed to water plant: \(error)")
+                        }
+                    }
                 }) {
                     Image(systemName: "drop.fill")
                         .foregroundColor(.white)

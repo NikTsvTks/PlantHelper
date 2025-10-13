@@ -18,6 +18,9 @@ struct AddPlantView: View {
     @State private var wateringFrequency: WateringFrequency = .weekly
     @State private var showingImagePicker = false
     @State private var selectedImage: UIImage?
+    @State private var showingError = false
+    @State private var errorMessage = ""
+    @State private var isSaving = false
     
     var body: some View {
         NavigationView {
@@ -80,13 +83,20 @@ struct AddPlantView: View {
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Сохранить") {
-                        savePlant()
+                        Task {
+                            await savePlant()
+                        }
                     }
-                    .disabled(!isFormValid)
+                    .disabled(!isFormValid || isSaving)
                 }
             }
             .sheet(isPresented: $showingImagePicker) {
                 ImagePicker(selectedImage: $selectedImage)
+            }
+            .alert("Ошибка", isPresented: $showingError) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(errorMessage)
             }
         }
     }
@@ -95,24 +105,39 @@ struct AddPlantView: View {
         !name.isEmpty && !species.isEmpty
     }
     
-    private func savePlant() {
-        var newPlant = Plant(
-            name: name,
-            species: species,
-            wateringFrequency: wateringFrequency,
-            notes: notes,
-            location: location
-        )
+    private func savePlant() async {
+        isSaving = true
         
-        // Сохраняем изображение, если оно выбрано
-        if let selectedImage = selectedImage {
-            if let imageName = ImageManager.shared.saveImage(selectedImage, for: newPlant.id) {
-                newPlant.imageName = imageName
+        do {
+            var newPlant = Plant(
+                name: name,
+                species: species,
+                wateringFrequency: wateringFrequency,
+                notes: notes,
+                location: location
+            )
+            
+            // Сохраняем изображение, если оно выбрано
+            if let selectedImage = selectedImage {
+                if let imageName = ImageManager.shared.saveImage(selectedImage, for: newPlant.id) {
+                    newPlant.imageName = imageName
+                }
+            }
+            
+            try await plantStore.addPlant(newPlant)
+            await MainActor.run {
+                presentationMode.wrappedValue.dismiss()
+            }
+        } catch {
+            await MainActor.run {
+                errorMessage = "Ошибка при добавлении растения: \(error.localizedDescription)"
+                showingError = true
             }
         }
         
-        plantStore.addPlant(newPlant)
-        presentationMode.wrappedValue.dismiss()
+        await MainActor.run {
+            isSaving = false
+        }
     }
 }
 

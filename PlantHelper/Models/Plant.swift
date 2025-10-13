@@ -66,13 +66,28 @@ extension Plant {
         guard let lastWatered = lastWatered else { return true }
         
         // Проверяем, прошло ли достаточно времени с последнего полива
-        let daysSinceLastWatering = Calendar.current.dateComponents([.day], from: lastWatered, to: Date()).day ?? 0
+        let calendar = Calendar.current
+        let startOfLastWatered = calendar.startOfDay(for: lastWatered)
+        let startOfToday = calendar.startOfDay(for: Date())
+        let daysSinceLastWatering = calendar.dateComponents([.day], from: startOfLastWatered, to: startOfToday).day ?? 0
+        
         return daysSinceLastWatering >= wateringFrequency.days
     }
     
     var daysUntilNextWatering: Int {
-        guard let lastWatered = lastWatered else { return 0 }
-        let daysSinceLastWatering = Calendar.current.dateComponents([.day], from: lastWatered, to: Date()).day ?? 0
-        return max(0, wateringFrequency.days - daysSinceLastWatering)
+        guard let lastWatered = lastWatered else { return wateringFrequency.days }
+        
+        // Вычисляем разность в днях между последним поливом и сегодня
+        let calendar = Calendar.current
+        let startOfLastWatered = calendar.startOfDay(for: lastWatered)
+        let startOfToday = calendar.startOfDay(for: Date())
+        let daysSinceLastWatering = calendar.dateComponents([.day], from: startOfLastWatered, to: startOfToday).day ?? 0
+        
+        // Следующий полив через: частота полива - дни с последнего полива
+        let daysUntilNext = wateringFrequency.days - daysSinceLastWatering
+        
+        print("🌱 [Plant] \(name): lastWatered=\(lastWatered), daysSince=\(daysSinceLastWatering), frequency=\(wateringFrequency.days), daysUntilNext=\(daysUntilNext)")
+        
+        return max(0, daysUntilNext)
     }
 }

@@ -72,9 +72,15 @@ struct PlantsListView: View {
     }
     
     private func deletePlants(offsets: IndexSet) {
-        for index in offsets {
-            let plant = filteredPlants[index]
-            plantStore.deletePlant(plant)
+        Task {
+            for index in offsets {
+                let plant = filteredPlants[index]
+                do {
+                    try await plantStore.deletePlant(plant)
+                } catch {
+                    print("Failed to delete plant: \(error)")
+                }
+            }
         }
     }
 }
@@ -190,7 +196,13 @@ struct PlantListRowView: View {
             // Кнопка полива
             if plant.needsWatering {
                 Button(action: {
-                    plantStore.waterPlant(plant)
+                    Task {
+                        do {
+                            try await plantStore.waterPlant(plant)
+                        } catch {
+                            print("Failed to water plant: \(error)")
+                        }
+                    }
                 }) {
                     Image(systemName: "drop.fill")
                         .foregroundColor(.white)

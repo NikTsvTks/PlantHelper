@@ -285,7 +285,13 @@ struct TaskRowView: View {
             Spacer()
             
             Button(action: {
-                plantStore.waterPlant(plant)
+                Task {
+                    do {
+                        try await plantStore.waterPlant(plant)
+                    } catch {
+                        print("Failed to water plant: \(error)")
+                    }
+                }
             }) {
                 Text("Выполнено")
                     .font(.caption)

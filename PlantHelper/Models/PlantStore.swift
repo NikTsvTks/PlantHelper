@@ -18,102 +18,52 @@ class PlantStore: ObservableObject {
     
     init() {
         loadPlants()
-        // Добавляем тестовые данные, если нет сохраненных растений
-        if plants.isEmpty {
-            addSamplePlants()
-        }
+        // Приложение теперь работает только с серверными данными
+        // Локальные данные загружаются только для офлайн режима
     }
     
-    private func addSamplePlants() {
-        let samplePlants = [
-            Plant(name: "Фикус Бенджамина", species: "Ficus benjamina", wateringFrequency: .weekly, notes: "Любит яркий рассеянный свет", location: "Гостиная"),
-            Plant(name: "Монстера", species: "Monstera deliciosa", wateringFrequency: .everyThreeDays, notes: "Нужна опора для роста", location: "Спальня"),
-            Plant(name: "Сансевиерия", species: "Sansevieria trifasciata", wateringFrequency: .biweekly, notes: "Очень неприхотливое растение", location: "Кухня"),
-            Plant(name: "Спатифиллум", species: "Spathiphyllum wallisii", wateringFrequency: .weekly, notes: "Цветет белыми цветами", location: "Ванная"),
-            Plant(name: "Алоэ", species: "Aloe vera", wateringFrequency: .biweekly, notes: "Лечебные свойства", location: "Балкон")
-        ]
-        
-        for plant in samplePlants {
-            plants.append(plant)
-        }
-        savePlants()
+    func addPlant(_ plant: Plant) async throws {
+        // Добавляем только на сервер
+        try await addPlantToAPI(plant)
+        // addPlantToAPI уже обновляет локальный массив, поэтому дополнительное добавление не нужно
     }
     
-    func addPlant(_ plant: Plant) {
-        plants.append(plant)
-        savePlants()
-        
-            // Синхронизация с API
-            if isOnline {
-                Task {
-                    do {
-                        try await addPlantToAPI(plant)
-                    } catch {
-                        print("Failed to add plant to API: \(error)")
-                    }
-                }
-            }
+    func updatePlant(_ plant: Plant) async throws {
+        // Обновляем только на сервере
+        try await updatePlantInAPI(plant)
+        // updatePlantInAPI уже обновляет локальный массив, поэтому дополнительное обновление не нужно
     }
     
-    func updatePlant(_ plant: Plant) {
-        if let index = plants.firstIndex(where: { $0.id == plant.id }) {
-            plants[index] = plant
-            savePlants()
-            
-            // Синхронизация с API (только если растение существует на сервере)
-            if isOnline {
-                Task {
-                    do {
-                        try await updatePlantInAPI(plant)
-                    } catch {
-                        print("Failed to update plant on server: \(error)")
-                        // Не создаем растение автоматически - просто логируем ошибку
-                    }
-                }
-            }
-        }
-    }
-    
-    func deletePlant(_ plant: Plant) {
+    func deletePlant(_ plant: Plant) async throws {
         print("🗑️ [PlantStore] Deleting plant: \(plant.name) (Local ID: \(plant.id), Server ID: \(plant.serverId ?? "none"))")
-        plants.removeAll { $0.id == plant.id }
-        savePlants()
-        print("🗑️ [PlantStore] Plant deleted locally: \(plant.name)")
         
-        // Синхронизация с API
-        if isOnline {
-            Task {
-                await deletePlantFromAPI(plant)
-            }
+        // Удаляем только с сервера
+        try await deletePlantFromAPI(plant)
+        // Если успешно удалено с сервера, удаляем локально
+        await MainActor.run {
+            self.plants.removeAll { $0.id == plant.id }
+            self.savePlants()
+            print("🗑️ [PlantStore] Plant deleted from server and locally: \(plant.name)")
         }
     }
     
-    func waterPlant(_ plant: Plant) {
+    func waterPlant(_ plant: Plant) async throws {
         print("💧 [PlantStore] Watering plant: \(plant.name) (Local ID: \(plant.id), Server ID: \(plant.serverId ?? "none"))")
-        var updatedPlant = plant
-        updatedPlant.lastWatered = Date()
-        updatedPlant.isWatered = true
         
-        // Обновляем локально без синхронизации с API
-        if let index = plants.firstIndex(where: { $0.id == plant.id }) {
-            plants[index] = updatedPlant
-            savePlants()
-            print("💧 [PlantStore] Updated plant locally: \(updatedPlant.name)")
-        }
+        // Поливаем только на сервере
+        let updatedAPIPlant = try await apiService.waterPlant(id: plant.serverId ?? "")
+        print("💧 [PlantStore] Received from server - lastWatered: '\(updatedAPIPlant.lastWatered ?? "nil")', isWatered: \(updatedAPIPlant.isWatered)")
         
-        // Синхронизация с API (только если растение существует на сервере)
-        if isOnline, let serverId = plant.serverId {
-            Task {
-                do {
-                    let _ = try await apiService.waterPlant(id: serverId)
-                    print("💧 [PlantStore] Successfully watered plant on server: \(plant.name) (Server ID: \(serverId))")
-                } catch {
-                    print("💧 [PlantStore] Failed to sync watering with API: \(error)")
-                    // Не создаем растение автоматически - просто логируем ошибку
-                }
+        let syncedPlant = PlantAdapter.fromAPI(updatedAPIPlant)
+        print("💧 [PlantStore] After conversion - lastWatered: \(syncedPlant.lastWatered?.description ?? "nil"), isWatered: \(syncedPlant.isWatered)")
+        
+        // Обновляем локально с данными с сервера
+        await MainActor.run {
+            if let index = self.plants.firstIndex(where: { $0.id == plant.id }) {
+                self.plants[index] = syncedPlant
+                self.savePlants()
+                print("💧 [PlantStore] Successfully watered plant on server and locally: \(plant.name)")
             }
-        } else if isOnline {
-            print("💧 [PlantStore] Plant has no server ID, skipping API watering: \(plant.name)")
         }
     }
     
@@ -127,10 +77,11 @@ class PlantStore: ObservableObject {
             let syncedPlants = PlantAdapter.fromAPI(apiPlants)
             
             await MainActor.run {
-                // Объединяем локальные и серверные растения
-                self.mergeWithServerPlants(syncedPlants)
+                // Полностью заменяем локальные данные серверными
+                self.plants = syncedPlants
                 self.isOnline = true
                 self.savePlants()
+                print("🔄 [PlantStore] Synced \(syncedPlants.count) plants from server")
             }
         } catch {
             await MainActor.run {
@@ -140,35 +91,6 @@ class PlantStore: ObservableObject {
         }
     }
     
-    private func mergeWithServerPlants(_ serverPlants: [Plant]) {
-        print("🔄 [PlantStore] Merging with \(serverPlants.count) server plants")
-        
-        // Создаем словарь серверных растений по serverId
-        let serverPlantsDict: [String: Plant] = Dictionary(uniqueKeysWithValues: serverPlants.compactMap { plant in
-            guard let serverId = plant.serverId else { return nil }
-            return (serverId, plant)
-        })
-        
-        // Обновляем существующие растения с серверными данными
-        for i in 0..<plants.count {
-            if let serverId = plants[i].serverId,
-               let serverPlant = serverPlantsDict[serverId] {
-                print("🔄 [PlantStore] Updating plant from server: \(plants[i].name)")
-                plants[i] = serverPlant
-            }
-        }
-        
-        // Добавляем новые растения с сервера, которых нет локально
-        for serverPlant in serverPlants {
-            if let serverId = serverPlant.serverId,
-               !plants.contains(where: { $0.serverId == serverId }) {
-                print("🔄 [PlantStore] Adding new plant from server: \(serverPlant.name)")
-                plants.append(serverPlant)
-            }
-        }
-        
-        print("🔄 [PlantStore] Total plants after merge: \(plants.count)")
-    }
     
     func addPlantToAPI(_ plant: Plant) async throws {
         guard apiService.isAuthenticated else { return }
@@ -211,24 +133,16 @@ class PlantStore: ObservableObject {
         }
     }
     
-    func deletePlantFromAPI(_ plant: Plant) async {
-        guard apiService.isAuthenticated else { return }
+    func deletePlantFromAPI(_ plant: Plant) async throws {
+        guard apiService.isAuthenticated else { 
+            throw APIError(message: "Not authenticated", statusCode: 401)
+        }
         guard let serverId = plant.serverId else {
-            print("🗑️ [PlantStore] Plant has no server ID, skipping API deletion: \(plant.name)")
-            return
+            throw APIError(message: "Plant has no server ID", statusCode: 400)
         }
         
-        do {
-            try await apiService.deletePlant(id: serverId)
-            print("🗑️ [PlantStore] Successfully deleted plant from server: \(plant.name) (Server ID: \(serverId))")
-        } catch {
-            // Если растение не найдено на сервере (404), это нормально - оно уже удалено
-            if let apiError = error as? APIError, apiError.statusCode == 404 {
-                print("🗑️ [PlantStore] Plant not found on server (already deleted): \(plant.name)")
-            } else {
-                print("🗑️ [PlantStore] Failed to delete plant from API: \(error)")
-            }
-        }
+        try await apiService.deletePlant(id: serverId)
+        print("🗑️ [PlantStore] Successfully deleted plant from server: \(plant.name) (Server ID: \(serverId))")
     }
     
     private func savePlants() {

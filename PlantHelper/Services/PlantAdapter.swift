@@ -26,7 +26,22 @@ class PlantAdapter {
         // Устанавливаем дополнительные свойства
         plant.serverId = apiPlant.id // Сохраняем серверный ID
         plant.dateAdded = dateFormatter.date(from: apiPlant.dateAdded) ?? Date()
-        plant.lastWatered = apiPlant.lastWatered != nil ? dateFormatter.date(from: apiPlant.lastWatered!) : nil
+        
+        // Отладочная информация для lastWatered
+        if let lastWateredString = apiPlant.lastWatered {
+            print("🌱 [PlantAdapter] Converting lastWatered from API: '\(lastWateredString)'")
+            if let lastWateredDate = dateFormatter.date(from: lastWateredString) {
+                plant.lastWatered = lastWateredDate
+                print("🌱 [PlantAdapter] Successfully converted to date: \(lastWateredDate)")
+            } else {
+                print("🌱 [PlantAdapter] Failed to convert lastWatered string to date")
+                plant.lastWatered = nil
+            }
+        } else {
+            print("🌱 [PlantAdapter] lastWatered is nil from API")
+            plant.lastWatered = nil
+        }
+        
         plant.isHealthy = apiPlant.isHealthy
         plant.isWatered = apiPlant.isWatered
         
