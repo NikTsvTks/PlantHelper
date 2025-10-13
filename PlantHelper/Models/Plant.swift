@@ -9,6 +9,7 @@ import Foundation
 
 struct Plant: Identifiable, Codable {
     let id = UUID()
+    var serverId: String? // ID растения на сервере
     var name: String
     var species: String
     var imageName: String?
@@ -17,6 +18,7 @@ struct Plant: Identifiable, Codable {
     var wateringFrequency: WateringFrequency
     var notes: String
     var isHealthy: Bool
+    var isWatered: Bool
     var location: String
     
     init(name: String, species: String, imageName: String? = nil, wateringFrequency: WateringFrequency = .weekly, notes: String = "", location: String = "") {
@@ -28,6 +30,7 @@ struct Plant: Identifiable, Codable {
         self.wateringFrequency = wateringFrequency
         self.notes = notes
         self.isHealthy = true
+        self.isWatered = false
         self.location = location
     }
 }
@@ -54,7 +57,15 @@ enum WateringFrequency: String, CaseIterable, Codable {
 
 extension Plant {
     var needsWatering: Bool {
+        // Если растение уже полито, не нужно поливать
+        if isWatered {
+            return false
+        }
+        
+        // Если растение никогда не поливалось, нужно полить
         guard let lastWatered = lastWatered else { return true }
+        
+        // Проверяем, прошло ли достаточно времени с последнего полива
         let daysSinceLastWatering = Calendar.current.dateComponents([.day], from: lastWatered, to: Date()).day ?? 0
         return daysSinceLastWatering >= wateringFrequency.days
     }

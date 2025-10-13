@@ -9,6 +9,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var plantStore: PlantStore
+    @StateObject private var apiService = APIService.shared
     @State private var showingExportAlert = false
     @State private var showingImportAlert = false
     @State private var showingDeleteAllAlert = false
@@ -107,6 +108,33 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Информация")
+                }
+                
+                // Аутентификация
+                Section {
+                    if apiService.isAuthenticated {
+                        HStack {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(.green)
+                            Text("Подключено к серверу")
+                                .foregroundColor(.green)
+                        }
+                        
+                        Button(action: {
+                            apiService.logout()
+                        }) {
+                            SettingsRowView(
+                                title: "Выйти",
+                                icon: "arrow.right.square.fill",
+                                color: .red
+                            )
+                        }
+                    } else {
+                        Text("Не подключено к серверу")
+                            .foregroundColor(.orange)
+                    }
+                } header: {
+                    Text("Синхронизация")
                 }
                 
                 // Опасная зона

@@ -9,35 +9,47 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var plantStore = PlantStore()
+    @StateObject private var apiService = APIService.shared
     
     var body: some View {
-        TabView {
-            HomeView()
-                .tabItem {
-                    Image(systemName: "house.fill")
-                    Text("Главная")
+        Group {
+            if apiService.isAuthenticated {
+                TabView {
+                    HomeView()
+                        .tabItem {
+                            Image(systemName: "house.fill")
+                            Text("Главная")
+                        }
+                    
+                    PlantsListView()
+                        .tabItem {
+                            Image(systemName: "leaf.fill")
+                            Text("Растения")
+                        }
+                    
+                    CalendarView()
+                        .tabItem {
+                            Image(systemName: "calendar")
+                            Text("Календарь")
+                        }
+                    
+                    SettingsView()
+                        .tabItem {
+                            Image(systemName: "gearshape.fill")
+                            Text("Настройки")
+                        }
                 }
-            
-            PlantsListView()
-                .tabItem {
-                    Image(systemName: "leaf.fill")
-                    Text("Растения")
+                .environmentObject(plantStore)
+                .accentColor(AppTheme.primaryColor)
+                .onAppear {
+                    Task {
+                        await plantStore.syncWithAPI()
+                    }
                 }
-            
-            CalendarView()
-                .tabItem {
-                    Image(systemName: "calendar")
-                    Text("Календарь")
-                }
-            
-            SettingsView()
-                .tabItem {
-                    Image(systemName: "gearshape.fill")
-                    Text("Настройки")
-                }
+            } else {
+                AuthView()
+            }
         }
-        .environmentObject(plantStore)
-        .accentColor(AppTheme.primaryColor)
     }
 }
 
