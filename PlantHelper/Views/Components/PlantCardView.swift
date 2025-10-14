@@ -10,6 +10,7 @@ import SwiftUI
 struct PlantCardView: View {
     let plant: Plant
     @EnvironmentObject var plantStore: PlantStore
+    @State private var showAdviceModal = false
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -55,27 +56,47 @@ struct PlantCardView: View {
                 }
             }
             
-            // Кнопка полива
-            if plant.needsWatering {
-                Button(action: {
-                    Task {
-                        do {
-                            try await plantStore.waterPlant(plant)
-                        } catch {
-                            print("Failed to water plant: \(error)")
+            // Кнопки действий
+            VStack(spacing: 8) {
+                // Кнопка полива
+                if plant.needsWatering {
+                    Button(action: {
+                        Task {
+                            do {
+                                try await plantStore.waterPlant(plant)
+                            } catch {
+                                print("Failed to water plant: \(error)")
+                            }
                         }
+                    }) {
+                        HStack {
+                            Image(systemName: "drop.fill")
+                            Text("Полить сейчас")
+                        }
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color.blue)
+                        .cornerRadius(8)
                     }
+                }
+                
+                // Кнопка получения совета
+                Button(action: {
+                    showAdviceModal = true
                 }) {
                     HStack {
-                        Image(systemName: "drop.fill")
-                        Text("Полить сейчас")
+                        Image(systemName: "brain.head.profile")
+                        Text("Получить совет")
                     }
                     .font(.subheadline)
                     .fontWeight(.medium)
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
-                    .background(Color.blue)
+                    .background(AppColors.primary)
                     .cornerRadius(8)
                 }
             }
@@ -84,6 +105,9 @@ struct PlantCardView: View {
         .background(Color(.systemBackground))
         .cornerRadius(12)
         .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+        .sheet(isPresented: $showAdviceModal) {
+            PlantAdviceModal(plant: plant)
+        }
     }
 }
 

@@ -8,7 +8,7 @@
 import Foundation
 import Combine
 
-class APIService: ObservableObject {
+class APIService: ObservableObject, APIServiceProtocol {
     static let shared = APIService()
     
     private let session = URLSession.shared
@@ -360,8 +360,19 @@ class APIService: ObservableObject {
         }
     }
     
-    private func getAuthToken() -> String? {
+    func getAuthToken() -> String? {
         return UserDefaults.standard.string(forKey: APIConfig.authTokenKey)
+    }
+    
+    var authToken: String? {
+        return getAuthToken()
+    }
+    
+    func getCurrentUser() async throws -> APIUser {
+        guard let user = currentUser else {
+            throw APIError(message: "User not found", statusCode: nil)
+        }
+        return user
     }
     
     private func saveAuthToken(_ token: String) {
@@ -377,6 +388,102 @@ class APIService: ObservableObject {
                 currentUser = user
             }
         }
+    }
+}
+
+// MARK: - AI Methods
+
+extension APIService {
+    
+    // Получить совет по конкретному растению
+    func getPlantAdvice(_ request: AIPlantAdviceRequest) async throws -> AIAdviceResponse {
+        let url = URL(string: "\(APIConfig.baseURL)/api/ai/plant-advice")!
+        var urlRequest = URLRequest(url: url)
+        urlRequest.httpMethod = "POST"
+        urlRequest.setValue("Bearer \(getAuthToken() ?? "")", forHTTPHeaderField: "Authorization")
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        
+        let jsonData = try JSONEncoder().encode(request)
+        urlRequest.httpBody = jsonData
+        
+        let (data, response) = try await URLSession.shared.data(for: urlRequest)
+        
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw APIError(message: "Invalid response", statusCode: nil)
+        }
+        
+        if httpResponse.statusCode == 200 {
+            // Отладочная информация
+            if let responseString = String(data: data, encoding: .utf8) {
+                print("🤖 [AI] Plant advice response: \(responseString)")
+            }
+            
+            do {
+                let adviceResponse = try JSONDecoder().decode(AIAdviceResponse.self, from: data)
+                return adviceResponse
+            } catch {
+                print("🤖 [AI] Decoding error: \(error)")
+                print("🤖 [AI] Raw data: \(String(data: data, encoding: .utf8) ?? "nil")")
+                throw error
+            }
+        } else {
+            let error = try JSONDecoder().decode(APIError.self, from: data)
+            throw error
+        }
+    }
+    
+    // Получить общие советы по уходу за растениями
+    func getGeneralAdvice(_ request: AIGeneralAdviceRequest) async throws -> AIAdviceResponse {
+        let url = URL(string: "\(APIConfig.baseURL)/api/ai/general-advice")!
+        var urlRequest = URLRequest(url: url)
+        urlRequest.httpMethod = "POST"
+        urlRequest.setValue("Bearer \(getAuthToken() ?? "")", forHTTPHeaderField: "Authorization")
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        
+        let jsonData = try JSONEncoder().encode(request)
+        urlRequest.httpBody = jsonData
+        
+        let (data, response) = try await URLSession.shared.data(for: urlRequest)
+        
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw APIError(message: "Invalid response", statusCode: nil)
+        }
+        
+        if httpResponse.statusCode == 200 {
+            // Отладочная информация
+            if let responseString = String(data: data, encoding: .utf8) {
+                print("🤖 [AI] General advice response: \(responseString)")
+            }
+            
+            do {
+                let adviceResponse = try JSONDecoder().decode(AIAdviceResponse.self, from: data)
+                return adviceResponse
+            } catch {
+                print("🤖 [AI] Decoding error: \(error)")
+                print("🤖 [AI] Raw data: \(String(data: data, encoding: .utf8) ?? "nil")")
+                throw error
+            }
+        } else {
+            let error = try JSONDecoder().decode(APIError.self, from: data)
+            throw error
+        }
+    }
+    
+    // Проверка доступности AI сервиса
+    func checkAIHealth() async throws -> Bool {
+        let url = URL(string: "\(APIConfig.baseURL)/api/ai/health")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(getAuthToken() ?? "")", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        
+        let (_, response) = try await URLSession.shared.data(for: request)
+        
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw APIError(message: "Invalid response", statusCode: nil)
+        }
+        
+        return httpResponse.statusCode == 200
     }
 }
 

@@ -7,11 +7,11 @@
 
 import Foundation
 
-class PlantAdapter {
+class PlantAdapter: PlantAdapterProtocol {
     
     // MARK: - API to Local
     
-    static func fromAPI(_ apiPlant: APIPlant) -> Plant {
+    func fromAPI(_ apiPlant: APIPlant) -> Plant {
         let dateFormatter = ISO8601DateFormatter()
         
         var plant = Plant(
@@ -48,24 +48,40 @@ class PlantAdapter {
         return plant
     }
     
-    static func fromAPI(_ apiPlants: [APIPlant]) -> [Plant] {
+    func fromAPI(_ apiPlants: [APIPlant]) -> [Plant] {
         return apiPlants.map { fromAPI($0) }
     }
     
     // MARK: - Local to API
     
-    static func toCreateRequest(_ plant: Plant) -> CreatePlantRequest {
+    
+    static func toUpdateRequest(_ plant: Plant) -> UpdatePlantRequest {
+        return UpdatePlantRequest(
+            name: plant.name,
+            species: plant.species,
+            imageName: plant.imageName,
+            wateringFrequency: plant.wateringFrequency.apiValue,
+            notes: plant.notes.isEmpty ? nil : plant.notes,
+            isHealthy: plant.isHealthy,
+            location: plant.location.isEmpty ? nil : plant.location
+        )
+    }
+    
+    // MARK: - Local to API Request
+    
+    func toCreateRequest(_ plant: Plant) -> CreatePlantRequest {
         return CreatePlantRequest(
             name: plant.name,
             species: plant.species,
             imageName: plant.imageName,
             wateringFrequency: plant.wateringFrequency.apiValue,
             notes: plant.notes.isEmpty ? nil : plant.notes,
-            location: plant.location.isEmpty ? nil : plant.location
+            location: plant.location.isEmpty ? nil : plant.location,
+            isHealthy: plant.isHealthy
         )
     }
     
-    static func toUpdateRequest(_ plant: Plant) -> UpdatePlantRequest {
+    func toUpdateRequest(_ plant: Plant) -> UpdatePlantRequest {
         return UpdatePlantRequest(
             name: plant.name,
             species: plant.species,

@@ -54,7 +54,7 @@ class PlantStore: ObservableObject {
         let updatedAPIPlant = try await apiService.waterPlant(id: plant.serverId ?? "")
         print("💧 [PlantStore] Received from server - lastWatered: '\(updatedAPIPlant.lastWatered ?? "nil")', isWatered: \(updatedAPIPlant.isWatered)")
         
-        let syncedPlant = PlantAdapter.fromAPI(updatedAPIPlant)
+        let syncedPlant = PlantAdapter().fromAPI(updatedAPIPlant)
         print("💧 [PlantStore] After conversion - lastWatered: \(syncedPlant.lastWatered?.description ?? "nil"), isWatered: \(syncedPlant.isWatered)")
         
         // Обновляем локально с данными с сервера
@@ -74,7 +74,7 @@ class PlantStore: ObservableObject {
         
         do {
             let apiPlants = try await apiService.getPlants()
-            let syncedPlants = PlantAdapter.fromAPI(apiPlants)
+            let syncedPlants = PlantAdapter().fromAPI(apiPlants)
             
             await MainActor.run {
                 // Полностью заменяем локальные данные серверными
@@ -96,9 +96,9 @@ class PlantStore: ObservableObject {
         guard apiService.isAuthenticated else { return }
         
         print("🌱 [PlantStore] Adding plant to API: \(plant.name) (Local ID: \(plant.id))")
-        let request = PlantAdapter.toCreateRequest(plant)
+        let request = PlantAdapter().toCreateRequest(plant)
         let apiPlant = try await apiService.createPlant(request)
-        let syncedPlant = PlantAdapter.fromAPI(apiPlant)
+        let syncedPlant = PlantAdapter().fromAPI(apiPlant)
         
         await MainActor.run {
             // Обновляем существующее растение или добавляем новое
@@ -122,7 +122,7 @@ class PlantStore: ObservableObject {
         
         let request = PlantAdapter.toUpdateRequest(plant)
         let apiPlant = try await apiService.updatePlant(id: serverId, request)
-        let syncedPlant = PlantAdapter.fromAPI(apiPlant)
+        let syncedPlant = PlantAdapter().fromAPI(apiPlant)
         
         await MainActor.run {
             if let index = self.plants.firstIndex(where: { $0.id == plant.id }) {

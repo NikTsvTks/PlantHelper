@@ -60,6 +60,9 @@ struct PlantDetailView: View {
                 
                 // История полива
                 WateringHistoryView(plant: plant)
+                
+                // AI Совет
+                PlantAdviceSection(plant: plant)
             }
             .padding()
         }

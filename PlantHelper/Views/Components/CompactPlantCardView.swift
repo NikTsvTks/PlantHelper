@@ -10,6 +10,7 @@ import SwiftUI
 struct CompactPlantCardView: View {
     let plant: Plant
     @EnvironmentObject var plantStore: PlantStore
+    @State private var showAdviceModal = false
     
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -68,28 +69,49 @@ struct CompactPlantCardView: View {
             .background(Color(.systemGray6))
             .cornerRadius(4)
             
-            // Кнопка полива (если нужна)
-            if plant.needsWatering {
-                Button(action: {
-                    Task {
-                        do {
-                            try await plantStore.waterPlant(plant)
-                        } catch {
-                            print("Failed to water plant: \(error)")
+            // Кнопки действий
+            VStack(spacing: 4) {
+                // Кнопка полива (если нужна)
+                if plant.needsWatering {
+                    Button(action: {
+                        Task {
+                            do {
+                                try await plantStore.waterPlant(plant)
+                            } catch {
+                                print("Failed to water plant: \(error)")
+                            }
                         }
+                    }) {
+                        HStack {
+                            Image(systemName: "drop.fill")
+                                .font(.caption2)
+                            Text("Полить")
+                                .font(.caption2)
+                                .fontWeight(.medium)
+                        }
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 3)
+                        .background(Color.blue)
+                        .cornerRadius(4)
                     }
+                }
+                
+                // Кнопка получения совета
+                Button(action: {
+                    showAdviceModal = true
                 }) {
                     HStack {
-                        Image(systemName: "drop.fill")
+                        Image(systemName: "brain.head.profile")
                             .font(.caption2)
-                        Text("Полить")
+                        Text("Совет")
                             .font(.caption2)
                             .fontWeight(.medium)
                     }
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 3)
-                    .background(Color.blue)
+                    .background(AppColors.primary)
                     .cornerRadius(4)
                 }
             }
@@ -98,6 +120,9 @@ struct CompactPlantCardView: View {
         .background(Color(.systemBackground))
         .cornerRadius(8)
         .shadow(color: .black.opacity(0.05), radius: 1, x: 0, y: 1)
+        .sheet(isPresented: $showAdviceModal) {
+            PlantAdviceModal(plant: plant)
+        }
     }
 }
 

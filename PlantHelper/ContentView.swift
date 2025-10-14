@@ -17,30 +17,36 @@ struct ContentView: View {
                 TabView {
                     HomeView()
                         .tabItem {
-                            Image(systemName: "house.fill")
-                            Text("Главная")
+                            Image(systemName: AppImages.houseIcon)
+                            Text(AppStrings.home)
                         }
                     
                     PlantsListView()
                         .tabItem {
-                            Image(systemName: "leaf.fill")
-                            Text("Растения")
+                            Image(systemName: AppImages.leafIcon)
+                            Text(AppStrings.plants)
                         }
                     
                     CalendarView()
                         .tabItem {
-                            Image(systemName: "calendar")
-                            Text("Календарь")
+                            Image(systemName: AppImages.calendarIcon)
+                            Text(AppStrings.calendar)
+                        }
+                    
+                    AIChatView()
+                        .tabItem {
+                            Image(systemName: AppImages.brainIcon)
+                            Text(AppStrings.aiAssistant)
                         }
                     
                     SettingsView()
                         .tabItem {
-                            Image(systemName: "gearshape.fill")
-                            Text("Настройки")
+                            Image(systemName: AppImages.settingsIcon)
+                            Text(AppStrings.settings)
                         }
                 }
                 .environmentObject(plantStore)
-                .accentColor(AppTheme.primaryColor)
+                .accentColor(AppColors.primary)
                 .onAppear {
                     Task {
                         await plantStore.syncWithAPI()

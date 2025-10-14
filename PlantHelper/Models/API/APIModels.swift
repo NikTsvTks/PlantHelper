@@ -70,6 +70,7 @@ struct CreatePlantRequest: Codable {
     let wateringFrequency: String
     let notes: String?
     let location: String?
+    let isHealthy: Bool?
 }
 
 struct UpdatePlantRequest: Codable {
@@ -99,10 +100,41 @@ struct APIError: Codable, Error {
     let statusCode: Int?
 }
 
+// MARK: - AI Models
+
+struct AIPlantAdviceRequest: Codable {
+    let plantName: String
+    let species: String
+    let wateringFrequency: String
+    let location: String
+    let question: String
+}
+
+struct AIGeneralAdviceRequest: Codable {
+    let topic: String
+    let question: String
+}
+
+struct AIAdviceResponse: Codable {
+    let success: Bool
+    let message: String
+    let data: AIAdviceData
+}
+
+struct AIAdviceData: Codable {
+    let topic: String?
+    let plantName: String?
+    let advice: String
+    let tips: [String]
+    let warnings: [String]
+    let nextSteps: [String]
+    let timestamp: String
+}
+
 // MARK: - API Configuration
 
 struct APIConfig {
-    static let baseURL = "http://192.168.5.122:3000"
+    static let baseURL = "http://192.168.5.192:3000"
     static let authTokenKey = "auth_token"
     static let userKey = "current_user"
 }
