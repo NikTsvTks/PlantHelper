@@ -65,8 +65,8 @@ class AIChatViewModel: ObservableObject {
         !advice.isEmpty
     }
     
-    var topic: String? {
-        adviceData?.topic
+    var model: String? {
+        adviceData?.model
     }
     
 }

@@ -172,7 +172,7 @@ struct PlantAdviceModal: View {
                     .cornerRadius(UIConstants.cornerRadius)
             }
             
-            // Дополнительная информация, если доступна
+            // Дополнительная информация
             if let data = viewModel.adviceData {
                 VStack(alignment: .leading, spacing: 12) {
                     // Советы

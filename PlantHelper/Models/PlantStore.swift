@@ -54,15 +54,17 @@ class PlantStore: ObservableObject {
         let updatedAPIPlant = try await apiService.waterPlant(id: plant.serverId ?? "")
         print("💧 [PlantStore] Received from server - lastWatered: '\(updatedAPIPlant.lastWatered ?? "nil")', isWatered: \(updatedAPIPlant.isWatered)")
         
-        let syncedPlant = PlantAdapter().fromAPI(updatedAPIPlant)
-        print("💧 [PlantStore] After conversion - lastWatered: \(syncedPlant.lastWatered?.description ?? "nil"), isWatered: \(syncedPlant.isWatered)")
-        
-        // Обновляем локально с данными с сервера
+        // Обновляем локально с данными с сервера, сохраняя существующий ID
         await MainActor.run {
             if let index = self.plants.firstIndex(where: { $0.id == plant.id }) {
-                self.plants[index] = syncedPlant
+                let plantAdapter = PlantAdapter()
+                let updatedPlant = plantAdapter.updateFromAPI(self.plants[index], with: updatedAPIPlant)
+                self.plants[index] = updatedPlant
                 self.savePlants()
                 print("💧 [PlantStore] Successfully watered plant on server and locally: \(plant.name)")
+                print("💧 [PlantStore] Updated plant - lastWatered: \(updatedPlant.lastWatered?.description ?? "nil"), isWatered: \(updatedPlant.isWatered)")
+            } else {
+                print("❌ [PlantStore] Plant not found in local array for update")
             }
         }
     }

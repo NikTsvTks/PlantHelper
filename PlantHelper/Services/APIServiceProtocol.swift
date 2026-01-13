@@ -34,6 +34,7 @@ protocol PlantServiceProtocol {
 protocol AIServiceProtocol {
     func getPlantAdvice(_ request: AIPlantAdviceRequest) async throws -> AIAdviceResponse
     func getGeneralAdvice(_ request: AIGeneralAdviceRequest) async throws -> AIAdviceResponse
+    func getAIHistory(limit: Int, offset: Int) async throws -> AIHistoryResponse
     func checkAIHealth() async throws -> Bool
 }
 

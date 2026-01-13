@@ -93,11 +93,35 @@ struct RegisterRequest: Codable {
     let password: String
 }
 
+struct ForgotPasswordRequest: Codable {
+    let email: String
+}
+
+struct ForgotPasswordResponse: Codable {
+    let success: Bool
+    let token: String
+    let expiresAt: String
+}
+
+struct ResetPasswordRequest: Codable {
+    let token: String
+    let password: String
+}
+
+struct SimpleAPIResponse: Codable {
+    let success: Bool
+    let message: String
+}
+
 // MARK: - API Error Models
 
-struct APIError: Codable, Error {
+struct APIError: Codable, Error, LocalizedError {
     let message: String
     let statusCode: Int?
+    
+    var errorDescription: String? {
+        return message
+    }
 }
 
 // MARK: - AI Models
@@ -129,14 +153,46 @@ struct AIAdviceData: Codable {
     let warnings: [String]
     let nextSteps: [String]
     let timestamp: String
+    let model: String?
+}
+
+// MARK: - AI History Models
+
+struct AIHistoryResponse: Codable {
+    let success: Bool
+    let data: AIHistoryData
+}
+
+struct AIHistoryData: Codable {
+    let history: [AIChatHistoryItem]
+    let pagination: Pagination
+}
+
+struct AIChatHistoryItem: Codable, Identifiable {
+    let id: String
+    let type: String
+    let prompt: String
+    let response: String
+    let model: String?
+    let tokensUsed: Int?
+    let metadata: [String: String]?
+    let createdAt: String
+}
+
+struct Pagination: Codable {
+    let total: Int
+    let limit: Int
+    let offset: Int
+    let hasMore: Bool
 }
 
 // MARK: - API Configuration
 
 struct APIConfig {
-    static let baseURL = "http://192.168.5.192:3000"
+    static let baseURL = "http://192.168.5.45:3000"
     static let authTokenKey = "auth_token"
     static let userKey = "current_user"
+    static let timeout: TimeInterval = 30.0
 }
 
 // MARK: - Watering Frequency Mapping

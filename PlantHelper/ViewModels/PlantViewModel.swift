@@ -93,9 +93,9 @@ class PlantViewModel: ObservableObject {
             }
             
             let apiPlant = try await apiService.waterPlant(id: serverId)
-            let updatedPlant = plantAdapter.fromAPI(apiPlant)
             
             if let index = plants.firstIndex(where: { $0.id == plant.id }) {
+                let updatedPlant = plantAdapter.updateFromAPI(plants[index], with: apiPlant)
                 plants[index] = updatedPlant
                 savePlants()
             }
@@ -160,6 +160,7 @@ enum PlantError: LocalizedError {
 protocol PlantAdapterProtocol {
     func fromAPI(_ apiPlant: APIPlant) -> Plant
     func fromAPI(_ apiPlants: [APIPlant]) -> [Plant]
+    func updateFromAPI(_ existingPlant: Plant, with apiPlant: APIPlant) -> Plant
     func toCreateRequest(_ plant: Plant) -> CreatePlantRequest
     func toUpdateRequest(_ plant: Plant) -> UpdatePlantRequest
 }

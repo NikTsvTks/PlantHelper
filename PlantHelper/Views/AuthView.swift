@@ -15,6 +15,7 @@ struct AuthView: View {
     @State private var isLoading = false
     @State private var errorMessage = ""
     @State private var showError = false
+    @State private var showForgotPassword = false
     
     // Функция для проверки, что строка содержит только английские символы
     private func containsOnlyEnglish(_ text: String) -> Bool {
@@ -97,6 +98,17 @@ struct AuthView: View {
                         .foregroundColor(.blue)
                 }
                 
+                // Forgot Password (only show on login screen)
+                if isLogin {
+                    Button(action: {
+                        showForgotPassword = true
+                    }) {
+                        Text("Забыли пароль?")
+                            .foregroundColor(.blue)
+                            .font(.footnote)
+                    }
+                }
+                
                 Spacer()
             }
             .navigationBarHidden(true)
@@ -104,6 +116,9 @@ struct AuthView: View {
                 Button("OK") { }
             } message: {
                 Text(errorMessage)
+            }
+            .sheet(isPresented: $showForgotPassword) {
+                ForgotPasswordView(email: $email)
             }
         }
     }
