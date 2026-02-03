@@ -17,24 +17,6 @@ struct AuthView: View {
     @State private var showError = false
     @State private var showForgotPassword = false
     
-    // Функция для проверки, что строка содержит только английские символы
-    private func containsOnlyEnglish(_ text: String) -> Bool {
-        let englishRegex = "^[a-zA-Z0-9@._-]*$"
-        let predicate = NSPredicate(format: "SELF MATCHES %@", englishRegex)
-        return predicate.evaluate(with: text)
-    }
-    
-    // Функция для фильтрации ввода - оставляет только английские символы
-    private func filterEnglishInput(_ text: String) -> String {
-        return String(text.filter { character in
-            let scalar = character.unicodeScalars.first!
-            return (scalar >= "a" && scalar <= "z") ||
-                   (scalar >= "A" && scalar <= "Z") ||
-                   (scalar >= "0" && scalar <= "9") ||
-                   character == "@" || character == "." || character == "_" || character == "-"
-        })
-    }
-    
     var body: some View {
         NavigationView {
             VStack(spacing: 24) {
@@ -121,6 +103,24 @@ struct AuthView: View {
                 ForgotPasswordView(email: $email)
             }
         }
+    }
+    
+    // Функция для проверки, что строка содержит только английские символы
+    private func containsOnlyEnglish(_ text: String) -> Bool {
+        let englishRegex = "^[a-zA-Z0-9@._-]*$"
+        let predicate = NSPredicate(format: "SELF MATCHES %@", englishRegex)
+        return predicate.evaluate(with: text)
+    }
+    
+    // Функция для фильтрации ввода - оставляет только английские символы
+    private func filterEnglishInput(_ text: String) -> String {
+        return String(text.filter { character in
+            let scalar = character.unicodeScalars.first!
+            return (scalar >= "a" && scalar <= "z") ||
+                   (scalar >= "A" && scalar <= "Z") ||
+                   (scalar >= "0" && scalar <= "9") ||
+                   character == "@" || character == "." || character == "_" || character == "-"
+        })
     }
     
     private func handleAuth() {

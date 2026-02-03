@@ -8,11 +8,19 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @EnvironmentObject var plantStore: PlantStore
+    @EnvironmentObject private var plantStore: PlantStore
     @StateObject private var apiService = APIService.shared
     @State private var showingExportAlert = false
     @State private var showingImportAlert = false
     @State private var showingDeleteAllAlert = false
+    
+    private var plantsNeedingWater: [Plant] {
+        plantStore.plants.filter { $0.needsWatering }
+    }
+    
+    private var healthyPlants: [Plant] {
+        plantStore.plants.filter { $0.isHealthy }
+    }
     
     var body: some View {
         NavigationView {
@@ -182,14 +190,6 @@ struct SettingsView: View {
         }
     }
     
-    private var plantsNeedingWater: [Plant] {
-        plantStore.plants.filter { $0.needsWatering }
-    }
-    
-    private var healthyPlants: [Plant] {
-        plantStore.plants.filter { $0.isHealthy }
-    }
-    
     private func exportData() {
         // Реализация экспорта данных
         print("Экспорт данных")
@@ -280,10 +280,10 @@ struct NotificationSettingsView: View {
 }
 
 struct ReminderSettingsView: View {
+    private let weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+    
     @State private var reminderTime = Date()
     @State private var reminderDays = Set<Int>()
-    
-    private let weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
     
     var body: some View {
         List {

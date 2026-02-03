@@ -76,7 +76,19 @@ class PlantStore: ObservableObject {
         
         do {
             let apiPlants = try await apiService.getPlants()
-            let syncedPlants = PlantAdapter().fromAPI(apiPlants)
+            let adapter = PlantAdapter()
+            let existingByServerId = Dictionary(
+                uniqueKeysWithValues: plants.compactMap { plant -> (String, Plant)? in
+                    guard let serverId = plant.serverId else { return nil }
+                    return (serverId, plant)
+                }
+            )
+            let syncedPlants = apiPlants.map { apiPlant in
+                if let existing = existingByServerId[apiPlant.id] {
+                    return adapter.updateFromAPI(existing, with: apiPlant)
+                }
+                return adapter.fromAPI(apiPlant)
+            }
             
             await MainActor.run {
                 // Полностью заменяем локальные данные серверными
@@ -95,7 +107,9 @@ class PlantStore: ObservableObject {
     
     
     func addPlantToAPI(_ plant: Plant) async throws {
-        guard apiService.isAuthenticated else { return }
+        guard apiService.isAuthenticated else {
+            throw APIError(message: "Not authenticated", statusCode: 401)
+        }
         
         print("🌱 [PlantStore] Adding plant to API: \(plant.name) (Local ID: \(plant.id))")
         let request = PlantAdapter().toCreateRequest(plant)
@@ -116,7 +130,9 @@ class PlantStore: ObservableObject {
     }
     
     func updatePlantInAPI(_ plant: Plant) async throws {
-        guard apiService.isAuthenticated else { return }
+        guard apiService.isAuthenticated else {
+            throw APIError(message: "Not authenticated", statusCode: 401)
+        }
         guard let serverId = plant.serverId else {
             print("🌿 [PlantStore] Plant has no server ID, skipping API update: \(plant.name)")
             return

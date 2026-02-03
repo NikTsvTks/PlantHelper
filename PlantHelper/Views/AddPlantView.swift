@@ -8,8 +8,8 @@
 import SwiftUI
 
 struct AddPlantView: View {
-    @EnvironmentObject var plantStore: PlantStore
-    @Environment(\.presentationMode) var presentationMode
+    @EnvironmentObject private var plantStore: PlantStore
+    @Environment(\.presentationMode) private var presentationMode
     
     @State private var name = ""
     @State private var species = ""
@@ -21,6 +21,10 @@ struct AddPlantView: View {
     @State private var showingError = false
     @State private var errorMessage = ""
     @State private var isSaving = false
+    
+    private var isFormValid: Bool {
+        !name.isEmpty && !species.isEmpty
+    }
     
     var body: some View {
         NavigationView {
@@ -101,10 +105,6 @@ struct AddPlantView: View {
         }
     }
     
-    private var isFormValid: Bool {
-        !name.isEmpty && !species.isEmpty
-    }
-    
     private func savePlant() async {
         isSaving = true
         
@@ -142,8 +142,8 @@ struct AddPlantView: View {
 }
 
 struct ImagePicker: UIViewControllerRepresentable {
+    @Environment(\.presentationMode) private var presentationMode
     @Binding var selectedImage: UIImage?
-    @Environment(\.presentationMode) var presentationMode
     
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()

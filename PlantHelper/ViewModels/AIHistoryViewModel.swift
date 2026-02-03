@@ -87,10 +87,13 @@ class AIHistoryViewModel: ObservableObject {
     
     var formattedDate: (String) -> String {
         { dateString in
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            let formatterWithFractional = ISO8601DateFormatter()
+            formatterWithFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
             
-            if let date = formatter.date(from: dateString) {
+            let formatterStandard = ISO8601DateFormatter()
+            formatterStandard.formatOptions = [.withInternetDateTime]
+            
+            if let date = formatterWithFractional.date(from: dateString) ?? formatterStandard.date(from: dateString) {
                 let displayFormatter = DateFormatter()
                 displayFormatter.dateStyle = .medium
                 displayFormatter.timeStyle = .short
@@ -102,5 +105,4 @@ class AIHistoryViewModel: ObservableObject {
         }
     }
 }
-
 

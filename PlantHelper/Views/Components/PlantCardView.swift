@@ -8,144 +8,91 @@
 import SwiftUI
 
 struct PlantCardView: View {
+    @EnvironmentObject private var plantStore: PlantStore
     let plant: Plant
-    @EnvironmentObject var plantStore: PlantStore
-    @State private var showAdviceModal = false
+    @State private var selectedAdvicePlant: Plant?
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Заголовок карточки
-            HStack {
-                PlantImageView(plant: plant)
-                    .frame(width: 40, height: 40)
-                    .cornerRadius(8)
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(plant.name)
-                        .font(.headline)
-                        .fontWeight(.semibold)
-                        .lineLimit(1)
-                    
-                    Text(plant.species)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+            PlantImageView(plant: plant)
+                .frame(height: 160)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    WateringStatusBadgeView(plant: plant)
                 }
-                
-                Spacer()
-                
-                // Статус полива
-                WateringStatusView(plant: plant)
-            }
-            
-            // Информация о поливе
-            WateringInfoCard(plant: plant)
-            
-            // Местоположение
-            if !plant.location.isEmpty {
-                HStack {
-                    Image(systemName: "location.fill")
-                        .foregroundColor(.blue)
-                        .font(.caption)
-                    
-                    Text(plant.location)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Spacer()
-                }
-            }
-            
-            // Кнопки действий
-            VStack(spacing: 8) {
-                // Кнопка полива
-                if plant.needsWatering {
-                    Button(action: {
-                        Task {
-                            do {
-                                try await plantStore.waterPlant(plant)
-                            } catch {
-                                print("Failed to water plant: \(error)")
-                            }
-                        }
-                    }) {
-                        HStack {
-                            Image(systemName: "drop.fill")
-                            Text("Полить сейчас")
-                        }
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(Color.blue)
-                        .cornerRadius(8)
-                    }
-                }
-                
-                // Кнопка получения совета
-                Button(action: {
-                    showAdviceModal = true
-                }) {
-                    HStack {
-                        Image(systemName: "brain.head.profile")
-                        Text("Получить совет")
-                    }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(plant.name)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                Text(plant.species)
                     .font(.subheadline)
-                    .fontWeight(.medium)
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(AppColors.primary)
-                    .cornerRadius(8)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            WateringInfoCard(plant: plant)
+
+            if !plant.location.isEmpty {
+                Label(plant.location, systemImage: "location")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 10) {
+                if plant.needsWatering {
+                    Button {
+                        waterPlant(plant)
+                    } label: {
+                        Label("Полить сейчас", systemImage: AppImages.waterIcon)
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
+
+                Button {
+                    selectedAdvicePlant = plant
+                } label: {
+                    Label("Получить совет", systemImage: AppImages.brainIcon)
+                }
+                .buttonStyle(.bordered)
             }
         }
         .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
-        .sheet(isPresented: $showAdviceModal) {
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color(.separator).opacity(0.2), lineWidth: 1)
+        )
+        .sheet(item: $selectedAdvicePlant) { plant in
             PlantAdviceModal(plant: plant)
+        }
+    }
+
+    private func waterPlant(_ plant: Plant) {
+        Task {
+            do {
+                try await plantStore.waterPlant(plant)
+            } catch {
+                print("Failed to water plant: \(error)")
+            }
         }
     }
 }
 
-struct WateringStatusView: View {
+struct WateringStatusBadgeView: View {
     let plant: Plant
     
     var body: some View {
-        if plant.needsWatering {
-            HStack(spacing: 4) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundColor(.orange)
-                    .font(.caption)
-                
-                Text("Полив")
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .foregroundColor(.orange)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Color.orange.opacity(0.1))
-            .cornerRadius(6)
-        } else {
-            HStack(spacing: 4) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundColor(.green)
-                    .font(.caption)
-                
-                Text("ОК")
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .foregroundColor(.green)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Color.green.opacity(0.1))
-            .cornerRadius(6)
-        }
+        Image(systemName: plant.needsWatering ? "drop.fill" : "checkmark.circle.fill")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(plant.needsWatering ? .orange : .green)
+            .padding(8)
+            .background(.ultraThinMaterial, in: Circle())
+            .padding(8)
     }
 }
 
@@ -180,14 +127,14 @@ struct WateringInfoCard: View {
                     Text("Через \(plant.daysUntilNextWatering) дн.")
                         .font(.subheadline)
                         .fontWeight(.medium)
-                        .foregroundColor(.green)
+                        .foregroundColor(.secondary)
                 }
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
         .padding(.horizontal, 12)
-        .background(Color(.systemGray6))
-        .cornerRadius(8)
+        .background(Color(.tertiarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 

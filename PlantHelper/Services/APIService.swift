@@ -39,6 +39,14 @@ class APIService: ObservableObject, APIServiceProtocol {
         print("📤 [API] Register request: \(request)")
         let response = try await performAuthRequest(endpoint: "/auth/register", body: request)
         print("📥 [API] Register response: \(response)")
+        
+        await MainActor.run {
+            self.isAuthenticated = true
+            self.currentUser = response.data.user
+            self.saveAuthToken(response.data.token)
+            self.saveCurrentUser(response.data.user)
+            print("✅ [API] Authentication state updated after registration: isAuthenticated = \(self.isAuthenticated)")
+        }
         return response
     }
     
@@ -53,6 +61,7 @@ class APIService: ObservableObject, APIServiceProtocol {
             self.isAuthenticated = true
             self.currentUser = response.data.user
             self.saveAuthToken(response.data.token)
+            self.saveCurrentUser(response.data.user)
             print("✅ [API] Authentication state updated: isAuthenticated = \(self.isAuthenticated)")
         }
         
@@ -620,6 +629,12 @@ class APIService: ObservableObject, APIServiceProtocol {
     
     private func saveAuthToken(_ token: String) {
         UserDefaults.standard.set(token, forKey: APIConfig.authTokenKey)
+    }
+    
+    private func saveCurrentUser(_ user: APIUser) {
+        if let encoded = try? encoder.encode(user) {
+            UserDefaults.standard.set(encoded, forKey: APIConfig.userKey)
+        }
     }
     
     private func loadAuthState() {

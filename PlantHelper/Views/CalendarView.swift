@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct CalendarView: View {
-    @EnvironmentObject var plantStore: PlantStore
+    @EnvironmentObject private var plantStore: PlantStore
     @State private var selectedDate = Date()
     
     var body: some View {
@@ -29,8 +29,8 @@ struct CalendarView: View {
 }
 
 struct CalendarComponent: View {
+    @EnvironmentObject private var plantStore: PlantStore
     @Binding var selectedDate: Date
-    @EnvironmentObject var plantStore: PlantStore
     
     private let calendar = Calendar.current
     private let dateFormatter = DateFormatter()
@@ -215,8 +215,8 @@ struct DayView: View {
 }
 
 struct TasksForDateView: View {
+    @EnvironmentObject private var plantStore: PlantStore
     let selectedDate: Date
-    @EnvironmentObject var plantStore: PlantStore
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -259,9 +259,9 @@ struct TasksForDateView: View {
 }
 
 struct TaskRowView: View {
+    @EnvironmentObject private var plantStore: PlantStore
     let plant: Plant
     let date: Date
-    @EnvironmentObject var plantStore: PlantStore
     
     var body: some View {
         HStack {

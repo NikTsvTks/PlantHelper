@@ -8,8 +8,8 @@
 import SwiftUI
 
 struct PlantDetailView: View {
+    @EnvironmentObject private var plantStore: PlantStore
     let plant: Plant
-    @EnvironmentObject var plantStore: PlantStore
     @State private var showingEditView = false
     @State private var showingError = false
     @State private var errorMessage = ""
@@ -105,7 +105,6 @@ struct PlantDetailView: View {
 
 struct PlantHeaderView: View {
     let plant: Plant
-    @EnvironmentObject var plantStore: PlantStore
     
     var body: some View {
         VStack(spacing: 16) {
@@ -339,9 +338,9 @@ struct InfoRowView: View {
 }
 
 struct EditPlantView: View {
+    @EnvironmentObject private var plantStore: PlantStore
+    @Environment(\.presentationMode) private var presentationMode
     let plant: Plant
-    @EnvironmentObject var plantStore: PlantStore
-    @Environment(\.presentationMode) var presentationMode
     
     @State private var name: String
     @State private var species: String
@@ -354,6 +353,10 @@ struct EditPlantView: View {
     @State private var showingError = false
     @State private var errorMessage = ""
     @State private var isSaving = false
+    
+    private var isFormValid: Bool {
+        !name.isEmpty && !species.isEmpty
+    }
     
     init(plant: Plant) {
         self.plant = plant
@@ -451,10 +454,6 @@ struct EditPlantView: View {
                 }
             }
         }
-    }
-    
-    private var isFormValid: Bool {
-        !name.isEmpty && !species.isEmpty
     }
     
     private func saveChanges() async {

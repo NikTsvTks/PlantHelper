@@ -8,9 +8,10 @@
 import SwiftUI
 
 struct ResetPasswordView: View {
-    @StateObject private var apiService = APIService.shared
+    @Environment(\.dismiss) private var dismiss
     let email: String
     let onSuccess: () -> Void
+    @StateObject private var apiService = APIService.shared
     
     @State private var token = ""
     @State private var newPassword = ""
@@ -20,17 +21,12 @@ struct ResetPasswordView: View {
     @State private var showError = false
     @State private var showSuccess = false
     
-    @Environment(\.dismiss) private var dismiss
-    
-    // Функция для фильтрации ввода - оставляет только английские символы
-    private func filterEnglishInput(_ text: String) -> String {
-        return String(text.filter { character in
-            let scalar = character.unicodeScalars.first!
-            return (scalar >= "a" && scalar <= "z") ||
-                   (scalar >= "A" && scalar <= "Z") ||
-                   (scalar >= "0" && scalar <= "9") ||
-                   character == "@" || character == "." || character == "_" || character == "-"
-        })
+    private var isFormValid: Bool {
+        !token.isEmpty &&
+        !newPassword.isEmpty &&
+        !confirmPassword.isEmpty &&
+        newPassword == confirmPassword &&
+        newPassword.count >= 6
     }
     
     var body: some View {
@@ -122,12 +118,15 @@ struct ResetPasswordView: View {
         }
     }
     
-    private var isFormValid: Bool {
-        !token.isEmpty && 
-        !newPassword.isEmpty && 
-        !confirmPassword.isEmpty &&
-        newPassword == confirmPassword &&
-        newPassword.count >= 6
+    // Функция для фильтрации ввода - оставляет только английские символы
+    private func filterEnglishInput(_ text: String) -> String {
+        return String(text.filter { character in
+            let scalar = character.unicodeScalars.first!
+            return (scalar >= "a" && scalar <= "z") ||
+                   (scalar >= "A" && scalar <= "Z") ||
+                   (scalar >= "0" && scalar <= "9") ||
+                   character == "@" || character == "." || character == "_" || character == "-"
+        })
     }
     
     private func handleResetPassword() {
@@ -169,4 +168,3 @@ struct ResetPasswordView_Previews: PreviewProvider {
         ResetPasswordView(email: "test@example.com", onSuccess: {})
     }
 }
-

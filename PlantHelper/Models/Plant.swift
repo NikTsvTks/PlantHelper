@@ -57,11 +57,6 @@ enum WateringFrequency: String, CaseIterable, Codable {
 
 extension Plant {
     var needsWatering: Bool {
-        // Если растение уже полито, не нужно поливать
-        if isWatered {
-            return false
-        }
-        
         // Если растение никогда не поливалось, нужно полить
         guard let lastWatered = lastWatered else { return true }
         
@@ -85,8 +80,6 @@ extension Plant {
         
         // Следующий полив через: частота полива - дни с последнего полива
         let daysUntilNext = wateringFrequency.days - daysSinceLastWatering
-        
-        print("🌱 [Plant] \(name): lastWatered=\(lastWatered), daysSince=\(daysSinceLastWatering), frequency=\(wateringFrequency.days), daysUntilNext=\(daysUntilNext)")
         
         return max(0, daysUntilNext)
     }

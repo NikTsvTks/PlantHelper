@@ -8,9 +8,8 @@
 import SwiftUI
 
 struct AIChatView: View {
+    @EnvironmentObject private var plantStore: PlantStore
     @StateObject private var viewModel = AIChatViewModel()
-    @EnvironmentObject var plantStore: PlantStore
-    
     
     var body: some View {
         NavigationView {

@@ -8,9 +8,9 @@
 import SwiftUI
 
 struct PlantAdviceModal: View {
+    @Environment(\.dismiss) private var dismiss
     let plant: Plant
     @StateObject private var viewModel: PlantAdviceViewModel
-    @Environment(\.dismiss) private var dismiss
     
     init(plant: Plant) {
         self.plant = plant

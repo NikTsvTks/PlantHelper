@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct ForgotPasswordView: View {
+    @Environment(\.dismiss) private var dismiss
     @StateObject private var apiService = APIService.shared
     @Binding var email: String
     @State private var isLoading = false
@@ -15,8 +16,6 @@ struct ForgotPasswordView: View {
     @State private var showError = false
     @State private var showSuccess = false
     @State private var navigateToReset = false
-    
-    @Environment(\.dismiss) private var dismiss
     
     var body: some View {
         NavigationView {
@@ -136,4 +135,3 @@ struct ForgotPasswordView_Previews: PreviewProvider {
         ForgotPasswordView(email: .constant("test@example.com"))
     }
 }
-
