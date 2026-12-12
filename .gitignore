@@ -92,3 +92,15 @@ iOSInjectionProject/
 
 # macOS
 .DS_Store
+
+# Local secrets and API configuration
+.env
+.env.*
+!.env.example
+Local.xcconfig
+*.p12
+*.p8
+*.pem
+*.key
+*.mobileprovision
+*.xcresult/
