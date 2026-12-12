@@ -189,7 +189,11 @@ struct Pagination: Codable {
 // MARK: - API Configuration
 
 struct APIConfig {
+    #if targetEnvironment(simulator)
+    static let baseURL = "http://localhost:3000"
+    #else
     static let baseURL = "http://192.168.5.157:3000"
+    #endif
     static let authTokenKey = "auth_token"
     static let userKey = "current_user"
     static let timeout: TimeInterval = 30.0

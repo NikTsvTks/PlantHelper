@@ -61,17 +61,15 @@ struct ResetPasswordView: View {
                     
                     SecureField("Новый пароль", text: $newPassword)
                         .textFieldStyle(RoundedBorderTextFieldStyle())
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .disabled(isLoading)
-                        .onChange(of: newPassword) { _, newValue in
-                            newPassword = filterEnglishInput(newValue)
-                        }
                     
                     SecureField("Подтвердите пароль", text: $confirmPassword)
                         .textFieldStyle(RoundedBorderTextFieldStyle())
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .disabled(isLoading)
-                        .onChange(of: confirmPassword) { _, newValue in
-                            confirmPassword = filterEnglishInput(newValue)
-                        }
                     
                     Button(action: handleResetPassword) {
                         HStack {

@@ -48,9 +48,8 @@ struct AuthView: View {
                     
                     SecureField("Пароль", text: $password)
                         .textFieldStyle(RoundedBorderTextFieldStyle())
-                        .onChange(of: password) { _, newValue in
-                            password = filterEnglishInput(newValue)
-                        }
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                     
                     Button(action: handleAuth) {
                         HStack {

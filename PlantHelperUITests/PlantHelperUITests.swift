@@ -5,6 +5,7 @@
 //  Created by Никита Цветков on 12/10/2025.
 //
 
+import UIKit
 import XCTest
 
 final class PlantHelperUITests: XCTestCase {
@@ -29,6 +30,26 @@ final class PlantHelperUITests: XCTestCase {
         app.launch()
 
         // Use XCTAssert and related functions to verify your tests produce the correct results.
+    }
+
+    @MainActor
+    func testPasswordFieldKeepsTypedAndPastedSpecialCharacters() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-auth_token", ""]
+        app.launch()
+
+        let password = app.secureTextFields["Пароль"]
+        XCTAssertTrue(password.waitForExistence(timeout: 5))
+        password.tap()
+
+        let typedSample = "A!#$%&*"
+        password.typeText(typedSample)
+        XCTAssertEqual((password.value as? String)?.count, typedSample.count)
+
+        let pastedSample = "тест+/?="
+        UIPasteboard.general.string = pastedSample
+        password.typeKey("v", modifierFlags: .command)
+        XCTAssertEqual((password.value as? String)?.count, typedSample.count + pastedSample.count)
     }
 
     @MainActor
