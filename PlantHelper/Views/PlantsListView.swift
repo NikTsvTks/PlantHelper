@@ -8,46 +8,13 @@
 import SwiftUI
 
 struct PlantsListView: View {
-    @EnvironmentObject var plantStore: PlantStore
+    @EnvironmentObject private var plantStore: PlantStore
     @State private var searchText = ""
     @State private var selectedFilter: PlantFilter = .all
-    
-    var body: some View {
-        NavigationView {
-            VStack {
-                // Поиск и фильтры
-                SearchAndFilterView(searchText: $searchText, selectedFilter: $selectedFilter)
-                
-                // Список растений
-                if filteredPlants.isEmpty {
-                    EmptyStateView()
-                } else {
-                    List {
-                        ForEach(filteredPlants) { plant in
-                            NavigationLink(destination: PlantDetailView(plant: plant)) {
-                                PlantListRowView(plant: plant)
-                            }
-                        }
-                        .onDelete(perform: deletePlants)
-                    }
-                    .listStyle(PlainListStyle())
-                }
-            }
-            .navigationTitle("Все растения")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    NavigationLink(destination: AddPlantView()) {
-                        Image(systemName: "plus")
-                    }
-                }
-            }
-        }
-    }
-    
+
     private var filteredPlants: [Plant] {
         var plants = plantStore.plants
-        
-        // Применяем фильтр
+
         switch selectedFilter {
         case .all:
             break
@@ -58,8 +25,7 @@ struct PlantsListView: View {
         case .recent:
             plants = plants.sorted { $0.dateAdded > $1.dateAdded }
         }
-        
-        // Применяем поиск
+
         if !searchText.isEmpty {
             plants = plants.filter { plant in
                 plant.name.localizedCaseInsensitiveContains(searchText) ||
@@ -67,15 +33,90 @@ struct PlantsListView: View {
                 plant.location.localizedCaseInsensitiveContains(searchText)
             }
         }
-        
+
         return plants
     }
-    
-    private func deletePlants(offsets: IndexSet) {
-        for index in offsets {
-            let plant = filteredPlants[index]
-            plantStore.deletePlant(plant)
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                plantsListView
+                    .opacity(filteredPlants.isEmpty ? 0 : 1)
+                    .allowsHitTesting(!filteredPlants.isEmpty)
+
+                emptyStateView
+                    .opacity(filteredPlants.isEmpty ? 1 : 0)
+                    .allowsHitTesting(filteredPlants.isEmpty)
+            }
+            .navigationTitle("Все растения")
+            .searchable(text: $searchText, prompt: "Поиск растений")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(destination: AddPlantView()) {
+                        Image(systemName: AppImages.plusIcon)
+                    }
+                }
+            }
         }
+    }
+
+    private var plantsListView: some View {
+        List {
+            Section {
+                Picker("Фильтр", selection: $selectedFilter) {
+                    ForEach(PlantFilter.allCases, id: \.self) { filter in
+                        Text(filter.rawValue)
+                            .tag(filter)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            .listRowBackground(Color.clear)
+
+            ForEach(filteredPlants) { plant in
+                NavigationLink(destination: PlantDetailView(plant: plant)) {
+                    PlantListRowView(plant: plant)
+                }
+            }
+            .onDelete(perform: deletePlants)
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    private var emptyStateView: some View {
+        Group {
+            if plantStore.plants.isEmpty {
+                EmptyStateView()
+            } else {
+                AppEmptyStateView(
+                    icon: AppImages.leafIcon,
+                    title: "Ничего не найдено",
+                    message: "Попробуйте изменить фильтр или запрос поиска.",
+                    actionTitle: "Сбросить фильтры",
+                    action: resetFilters
+                )
+            }
+        }
+        .padding()
+    }
+
+    private func deletePlants(offsets: IndexSet) {
+        Task {
+            for index in offsets {
+                let plant = filteredPlants[index]
+                do {
+                    try await plantStore.deletePlant(plant)
+                } catch {
+                    print("Failed to delete plant: \(error)")
+                }
+            }
+        }
+    }
+
+    private func resetFilters() {
+        searchText = ""
+        selectedFilter = .all
     }
 }
 
@@ -86,142 +127,85 @@ enum PlantFilter: String, CaseIterable {
     case recent = "Недавние"
 }
 
-struct SearchAndFilterView: View {
-    @Binding var searchText: String
-    @Binding var selectedFilter: PlantFilter
-    
-    var body: some View {
-        VStack(spacing: 12) {
-            // Поиск
-            HStack {
-                Image(systemName: "magnifyingglass")
-                    .foregroundColor(.secondary)
-                
-                TextField("Поиск растений...", text: $searchText)
-                    .textFieldStyle(PlainTextFieldStyle())
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color(.systemGray6))
-            .cornerRadius(10)
-            
-            // Фильтры
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(PlantFilter.allCases, id: \.self) { filter in
-                        FilterChipView(
-                            title: filter.rawValue,
-                            isSelected: selectedFilter == filter
-                        ) {
-                            selectedFilter = filter
-                        }
-                    }
-                }
-                .padding(.horizontal)
-            }
-        }
-        .padding(.vertical, 8)
-    }
-}
-
-struct FilterChipView: View {
-    let title: String
-    let isSelected: Bool
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.caption)
-                .fontWeight(.medium)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(isSelected ? Color.blue : Color(.systemGray5))
-                .foregroundColor(isSelected ? .white : .primary)
-                .cornerRadius(16)
-        }
-    }
-}
-
 struct PlantListRowView: View {
+    @EnvironmentObject private var plantStore: PlantStore
     let plant: Plant
-    @EnvironmentObject var plantStore: PlantStore
-    
+
     var body: some View {
-        HStack {
-            // Иконка растения
+        HStack(spacing: 12) {
             PlantImageView(plant: plant)
-                .frame(width: 50, height: 50)
-                .cornerRadius(10)
-            
+                .frame(width: 52, height: 52)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
             VStack(alignment: .leading, spacing: 4) {
                 Text(plant.name)
                     .font(.headline)
-                    .fontWeight(.medium)
-                
+                    .foregroundStyle(.primary)
+
                 Text(plant.species)
                     .font(.subheadline)
-                    .foregroundColor(.secondary)
-                
-                HStack {
-                    if !plant.location.isEmpty {
-                        Label(plant.location, systemImage: "location")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    
-                    Spacer()
-                    
-                    if plant.needsWatering {
-                        Label("Полив", systemImage: "drop.fill")
-                            .font(.caption)
-                            .foregroundColor(.orange)
-                            .fontWeight(.medium)
-                    } else {
-                        Text("Через \(plant.daysUntilNextWatering) дн.")
-                            .font(.caption)
-                            .foregroundColor(.green)
-                    }
+                    .foregroundStyle(.secondary)
+
+                if !plant.location.isEmpty {
+                    Label(plant.location, systemImage: "location")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
-            
+
             Spacer()
-            
-            // Кнопка полива
+
             if plant.needsWatering {
-                Button(action: {
-                    plantStore.waterPlant(plant)
-                }) {
-                    Image(systemName: "drop.fill")
-                        .foregroundColor(.white)
-                        .font(.title3)
-                        .frame(width: 36, height: 36)
-                        .background(Color.blue)
-                        .cornerRadius(8)
-                }
+                Label("Полив", systemImage: AppImages.waterIcon)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            } else {
+                Text("Через \(plant.daysUntilNextWatering) дн.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 4)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if plant.needsWatering {
+                Button {
+                    waterPlant(plant)
+                } label: {
+                    Label(AppStrings.waterPlant, systemImage: AppImages.waterIcon)
+                }
+                .tint(.blue)
+            }
+        }
+    }
+
+    private func waterPlant(_ plant: Plant) {
+        Task {
+            do {
+                try await plantStore.waterPlant(plant)
+            } catch {
+                print("Failed to water plant: \(error)")
+            }
+        }
     }
 }
 
 struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "leaf")
+            Image(systemName: AppImages.leafIcon)
                 .font(.system(size: 60))
                 .foregroundColor(.secondary)
-            
+
             Text("Нет растений")
                 .font(.title2)
                 .fontWeight(.semibold)
-            
+
             Text("Добавьте свое первое растение, чтобы начать отслеживать его уход")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
-            
+
             NavigationLink(destination: AddPlantView()) {
                 Text("Добавить растение")
                     .font(.headline)
@@ -229,7 +213,7 @@ struct EmptyStateView: View {
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
                     .background(Color.green)
-                    .cornerRadius(10)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

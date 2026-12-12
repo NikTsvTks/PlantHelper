@@ -8,9 +8,12 @@
 import SwiftUI
 
 struct PlantDetailView: View {
+    @EnvironmentObject private var plantStore: PlantStore
     let plant: Plant
-    @EnvironmentObject var plantStore: PlantStore
     @State private var showingEditView = false
+    @State private var showingError = false
+    @State private var errorMessage = ""
+    @State private var isWatering = false
     
     var body: some View {
         ScrollView {
@@ -20,6 +23,32 @@ struct PlantDetailView: View {
                 
                 // Информация о поливе
                 WateringInfoView(plant: plant)
+                
+                // Кнопка полива
+                if plant.needsWatering {
+                    Button(action: {
+                        Task {
+                            await waterPlant()
+                        }
+                    }) {
+                        HStack {
+                            if isWatering {
+                                ProgressView()
+                                    .scaleEffect(0.8)
+                            } else {
+                                Image(systemName: "drop.fill")
+                            }
+                            Text(isWatering ? "Поливаем..." : "Полить растение")
+                        }
+                        .font(.headline)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 12)
+                        .background(Color.blue)
+                        .cornerRadius(10)
+                    }
+                    .disabled(isWatering)
+                }
                 
                 // Основная информация
                 PlantInfoView(plant: plant)
@@ -31,6 +60,9 @@ struct PlantDetailView: View {
                 
                 // История полива
                 WateringHistoryView(plant: plant)
+                
+                // AI Совет
+                PlantAdviceSection(plant: plant)
             }
             .padding()
         }
@@ -46,12 +78,33 @@ struct PlantDetailView: View {
         .sheet(isPresented: $showingEditView) {
             EditPlantView(plant: plant)
         }
+        .alert("Ошибка", isPresented: $showingError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(errorMessage)
+        }
+    }
+    
+    private func waterPlant() async {
+        isWatering = true
+        
+        do {
+            try await plantStore.waterPlant(plant)
+        } catch {
+            await MainActor.run {
+                errorMessage = "Ошибка при поливе растения: \(error.localizedDescription)"
+                showingError = true
+            }
+        }
+        
+        await MainActor.run {
+            isWatering = false
+        }
     }
 }
 
 struct PlantHeaderView: View {
     let plant: Plant
-    @EnvironmentObject var plantStore: PlantStore
     
     var body: some View {
         VStack(spacing: 16) {
@@ -76,22 +129,19 @@ struct PlantHeaderView: View {
                 }
             }
             
-            // Кнопка полива
+            // Статус полива
             if plant.needsWatering {
-                Button(action: {
-                    plantStore.waterPlant(plant)
-                }) {
-                    HStack {
-                        Image(systemName: "drop.fill")
-                        Text("Полить растение")
-                    }
-                    .font(.headline)
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(Color.blue)
-                    .cornerRadius(10)
+                HStack {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                    Text("Требует полива")
+                        .font(.subheadline)
+                        .foregroundColor(.orange)
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(Color.orange.opacity(0.1))
+                .cornerRadius(8)
             } else {
                 HStack {
                     Image(systemName: "checkmark.circle.fill")
@@ -288,9 +338,9 @@ struct InfoRowView: View {
 }
 
 struct EditPlantView: View {
+    @EnvironmentObject private var plantStore: PlantStore
+    @Environment(\.presentationMode) private var presentationMode
     let plant: Plant
-    @EnvironmentObject var plantStore: PlantStore
-    @Environment(\.presentationMode) var presentationMode
     
     @State private var name: String
     @State private var species: String
@@ -300,6 +350,13 @@ struct EditPlantView: View {
     @State private var isHealthy: Bool
     @State private var selectedImage: UIImage?
     @State private var showingImagePicker = false
+    @State private var showingError = false
+    @State private var errorMessage = ""
+    @State private var isSaving = false
+    
+    private var isFormValid: Bool {
+        !name.isEmpty && !species.isEmpty
+    }
     
     init(plant: Plant) {
         self.plant = plant
@@ -375,6 +432,11 @@ struct EditPlantView: View {
             .sheet(isPresented: $showingImagePicker) {
                 ImagePicker(selectedImage: $selectedImage)
             }
+            .alert("Ошибка", isPresented: $showingError) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(errorMessage)
+            }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Отмена") {
@@ -384,42 +446,55 @@ struct EditPlantView: View {
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Сохранить") {
-                        saveChanges()
+                        Task {
+                            await saveChanges()
+                        }
                     }
-                    .disabled(!isFormValid)
+                    .disabled(!isFormValid || isSaving)
                 }
             }
         }
     }
     
-    private var isFormValid: Bool {
-        !name.isEmpty && !species.isEmpty
-    }
-    
-    private func saveChanges() {
-        var updatedPlant = plant
-        updatedPlant.name = name
-        updatedPlant.species = species
-        updatedPlant.location = location
-        updatedPlant.notes = notes
-        updatedPlant.wateringFrequency = wateringFrequency
-        updatedPlant.isHealthy = isHealthy
+    private func saveChanges() async {
+        isSaving = true
         
-        // Обновляем изображение, если выбрано новое
-        if let selectedImage = selectedImage {
-            // Удаляем старое изображение, если оно есть
-            if let oldImageName = plant.imageName {
-                ImageManager.shared.deleteImage(named: oldImageName)
+        do {
+            var updatedPlant = plant
+            updatedPlant.name = name
+            updatedPlant.species = species
+            updatedPlant.location = location
+            updatedPlant.notes = notes
+            updatedPlant.wateringFrequency = wateringFrequency
+            updatedPlant.isHealthy = isHealthy
+            
+            // Обновляем изображение, если выбрано новое
+            if let selectedImage = selectedImage {
+                // Удаляем старое изображение, если оно есть
+                if let oldImageName = plant.imageName {
+                    ImageManager.shared.deleteImage(named: oldImageName)
+                }
+                
+                // Сохраняем новое изображение
+                if let imageName = ImageManager.shared.saveImage(selectedImage, for: plant.id) {
+                    updatedPlant.imageName = imageName
+                }
             }
             
-            // Сохраняем новое изображение
-            if let imageName = ImageManager.shared.saveImage(selectedImage, for: plant.id) {
-                updatedPlant.imageName = imageName
+            try await plantStore.updatePlant(updatedPlant)
+            await MainActor.run {
+                presentationMode.wrappedValue.dismiss()
+            }
+        } catch {
+            await MainActor.run {
+                errorMessage = "Ошибка при обновлении растения: \(error.localizedDescription)"
+                showingError = true
             }
         }
         
-        plantStore.updatePlant(updatedPlant)
-        presentationMode.wrappedValue.dismiss()
+        await MainActor.run {
+            isSaving = false
+        }
     }
 }
 
