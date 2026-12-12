@@ -9,6 +9,7 @@ import SwiftUI
 
 struct CompactPlantCardView: View {
     @EnvironmentObject private var plantStore: PlantStore
+    @Environment(\.aiService) private var aiService
     let plant: Plant
     @State private var selectedAdvicePlant: Plant?
     
@@ -81,7 +82,7 @@ struct CompactPlantCardView: View {
                 .stroke(Color(.separator).opacity(0.2), lineWidth: 1)
         )
         .sheet(item: $selectedAdvicePlant) { plant in
-            PlantAdviceModal(plant: plant)
+            if let aiService { PlantAdviceModal(plant: plant, apiService: aiService) }
         }
     }
 
@@ -90,7 +91,7 @@ struct CompactPlantCardView: View {
             do {
                 try await plantStore.waterPlant(plant)
             } catch {
-                print("Failed to water plant: \(error)")
+                plantStore.report(error)
             }
         }
     }
@@ -110,6 +111,7 @@ struct CompactStatusBadgeView: View {
 }
 
 
+#if DEBUG
 #Preview {
     LazyVGrid(columns: [
         GridItem(.flexible()),
@@ -122,7 +124,7 @@ struct CompactStatusBadgeView: View {
             notes: "Любит свет",
             location: "Гостиная"
         ))
-        .environmentObject(PlantStore())
+        .fixturePreview()
         
         CompactPlantCardView(plant: Plant(
             name: "Монстера",
@@ -131,7 +133,8 @@ struct CompactStatusBadgeView: View {
             notes: "Нужна опора",
             location: "Спальня"
         ))
-        .environmentObject(PlantStore())
+        .fixturePreview()
     }
     .padding()
 }
+#endif

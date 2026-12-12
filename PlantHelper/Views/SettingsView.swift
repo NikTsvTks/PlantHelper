@@ -9,7 +9,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var plantStore: PlantStore
-    @StateObject private var apiService = APIService.shared
+    @EnvironmentObject private var app: AppContainer
     @State private var showingExportAlert = false
     @State private var showingImportAlert = false
     @State private var showingDeleteAllAlert = false
@@ -23,7 +23,7 @@ struct SettingsView: View {
     }
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             List {
                 // Статистика
                 Section {
@@ -120,26 +120,11 @@ struct SettingsView: View {
                 
                 // Аутентификация
                 Section {
-                    if apiService.isAuthenticated {
-                        HStack {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundColor(.green)
-                            Text("Подключено к серверу")
-                                .foregroundColor(.green)
-                        }
-                        
-                        Button(action: {
-                            apiService.logout()
-                        }) {
-                            SettingsRowView(
-                                title: "Выйти",
-                                icon: "arrow.right.square.fill",
-                                color: .red
-                            )
-                        }
-                    } else {
-                        Text("Не подключено к серверу")
-                            .foregroundColor(.orange)
+                    Label("Аккаунт сервера", systemImage: "person.crop.circle")
+                    Button(role: .destructive) {
+                        Task { await app.logout() }
+                    } label: {
+                        SettingsRowView(title: "Выйти", icon: "arrow.right.square.fill", color: .red)
                     }
                 } header: {
                     Text("Синхронизация")
@@ -151,7 +136,7 @@ struct SettingsView: View {
                         showingDeleteAllAlert = true
                     }) {
                         SettingsRowView(
-                            title: "Удалить все данные",
+                            title: "Удалить все растения",
                             icon: "trash.fill",
                             color: .red
                         )
@@ -159,49 +144,30 @@ struct SettingsView: View {
                 } header: {
                     Text("Опасная зона")
                 } footer: {
-                    Text("Это действие нельзя отменить. Все ваши растения и данные будут удалены навсегда.")
+                    Text("Это действие нельзя отменить. Будут удалены растения текущего аккаунта.")
                 }
             }
             .navigationTitle("Настройки")
         }
         .alert("Экспорт данных", isPresented: $showingExportAlert) {
-            Button("Отмена", role: .cancel) { }
-            Button("Экспортировать") {
-                exportData()
-            }
-        } message: {
-            Text("Экспортировать все данные о растениях в файл?")
-        }
+            Button("OK", role: .cancel) { }
+        } message: { Text("Экспорт в файл пока недоступен.") }
         .alert("Импорт данных", isPresented: $showingImportAlert) {
-            Button("Отмена", role: .cancel) { }
-            Button("Импортировать") {
-                importData()
-            }
-        } message: {
-            Text("Импортировать данные из файла? Текущие данные будут заменены.")
-        }
-        .alert("Удалить все данные", isPresented: $showingDeleteAllAlert) {
+            Button("OK", role: .cancel) { }
+        } message: { Text("Импорт из файла пока недоступен.") }
+        .alert("Удалить все растения", isPresented: $showingDeleteAllAlert) {
             Button("Отмена", role: .cancel) { }
             Button("Удалить", role: .destructive) {
-                deleteAllData()
+                let selection = plantStore.plants
+                Task {
+                    do {
+                        try await plantStore.deletePlants(selection)
+                    } catch {
+                        plantStore.report(error)
+                    }
+                }
             }
-        } message: {
-            Text("Вы уверены, что хотите удалить все данные? Это действие нельзя отменить.")
-        }
-    }
-    
-    private func exportData() {
-        // Реализация экспорта данных
-        print("Экспорт данных")
-    }
-    
-    private func importData() {
-        // Реализация импорта данных
-        print("Импорт данных")
-    }
-    
-    private func deleteAllData() {
-        plantStore.plants.removeAll()
+        } message: { Text("Удаление растений и локальных фото нельзя отменить.") }
     }
 }
 
@@ -397,7 +363,9 @@ struct HelpDetailView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     SettingsView()
-        .environmentObject(PlantStore())
+        .fixturePreview()
 }
+#endif

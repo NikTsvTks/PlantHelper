@@ -10,15 +10,16 @@ import SwiftUI
 struct PlantAdviceModal: View {
     @Environment(\.dismiss) private var dismiss
     let plant: Plant
-    @StateObject private var viewModel: PlantAdviceViewModel
+    @StateObject private var viewModel: AdviceViewModel
+    @State private var request: UUID?
     
-    init(plant: Plant) {
+    init(plant: Plant, apiService: any AIServiceProtocol) {
         self.plant = plant
-        _viewModel = StateObject(wrappedValue: PlantAdviceViewModel(plant: plant))
+        _viewModel = StateObject(wrappedValue: AdviceViewModel(service: apiService))
     }
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
                     // Заголовок с информацией о растении
@@ -48,10 +49,12 @@ struct PlantAdviceModal: View {
                 }
             }
         }
-        .withErrorHandling()
-        .onAppear {
-            // Растение уже установлено в init
+        .appErrorAlert($viewModel.issue)
+        .task(id: request) {
+            guard request != nil else { return }
+            await viewModel.getAdvice(for: plant)
         }
+
     }
     
     // MARK: - Plant Header Section
@@ -124,9 +127,7 @@ struct PlantAdviceModal: View {
     
     private var getAdviceButton: some View {
         Button(action: {
-            Task {
-                await viewModel.getAdvice()
-            }
+            request = UUID()
         }) {
             HStack {
                 if viewModel.isLoading {
@@ -244,14 +245,4 @@ struct PlantAdviceModal: View {
             }
         }
     }
-}
-
-#Preview {
-    PlantAdviceModal(plant: Plant(
-        name: "Фикус Бенджамина",
-        species: "Ficus benjamina",
-        wateringFrequency: .weekly,
-        notes: "Любит свет и регулярный полив",
-        location: "Гостиная"
-    ))
 }

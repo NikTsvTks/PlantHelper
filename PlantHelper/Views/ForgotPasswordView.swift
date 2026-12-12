@@ -1,137 +1,69 @@
-//
-//  ForgotPasswordView.swift
-//  PlantHelper
-//
-//  Created by Никита Цветков on 12/10/2025.
-//
-
 import SwiftUI
 
 struct ForgotPasswordView: View {
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var apiService = APIService.shared
     @Binding var email: String
-    @State private var isLoading = false
-    @State private var errorMessage = ""
-    @State private var showError = false
-    @State private var showSuccess = false
-    @State private var navigateToReset = false
-    
+    let auth: any AuthenticationServiceProtocol
+    @State private var request: UUID?
+    @State private var busy = false
+    @State private var issue: AppError?
+    @State private var sent = false
+    @State private var reset = false
+
     var body: some View {
-        NavigationView {
-            VStack(spacing: 24) {
-                // Logo and Title
-                VStack(spacing: 16) {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
                     Image(systemName: "key.fill")
-                        .font(.system(size: 60))
-                        .foregroundColor(.blue)
-                    
-                    Text("Восстановление пароля")
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
-                    
+                        .font(.system(size: 60)).foregroundStyle(.blue).accessibilityHidden(true)
+                    Text("Восстановление пароля").font(.largeTitle.bold())
                     Text("Введите email, указанный при регистрации")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.top, 40)
-                
-                // Form
-                VStack(spacing: 16) {
+                        .font(.subheadline).foregroundStyle(.secondary)
                     TextField("Email", text: $email)
-                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                        .textFieldStyle(.roundedBorder)
                         .keyboardType(.emailAddress)
-                        .autocapitalization(.none)
-                        .disabled(isLoading)
-                    
-                    Button(action: handleForgotPassword) {
+                        .textContentType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button { request = UUID() } label: {
                         HStack {
-                            if isLoading {
-                                ProgressView()
-                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                    .scaleEffect(0.8)
-                            }
+                            if busy { ProgressView() }
                             Text("Отправить")
                         }
                         .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color.blue)
-                        .foregroundColor(.white)
-                        .cornerRadius(10)
                     }
-                    .disabled(isLoading || email.isEmpty)
+                    .buttonStyle(.borderedProminent)
+                    .tint(.blue)
+                    .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .padding(.horizontal, 24)
-                
-                Spacer()
+                .padding(24)
+                .multilineTextAlignment(.center)
+                .disabled(busy)
             }
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Отмена") {
-                        dismiss()
-                    }
-                }
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
             }
-            .alert("Ошибка", isPresented: $showError) {
-                Button("OK") { }
+            .appErrorAlert($issue)
+            .alert("Запрос отправлен", isPresented: $sent) {
+                Button("OK") { reset = true }
             } message: {
-                Text(errorMessage)
+                Text("Следуйте инструкциям из письма для восстановления пароля.")
             }
-            .alert("Успешно", isPresented: $showSuccess) {
-                Button("OK") {
-                    navigateToReset = true
-                }
-            } message: {
-                Text("Инструкции по восстановлению пароля отправлены на указанный email")
+            .navigationDestination(isPresented: $reset) {
+                ResetPasswordView(auth: auth) { dismiss() }
             }
-            .background(
-                NavigationLink(
-                    destination: ResetPasswordView(email: email, onSuccess: {
-                        dismiss()
-                    }),
-                    isActive: $navigateToReset
-                ) {
-                    EmptyView()
-                }
-            )
-        }
-    }
-    
-    private func handleForgotPassword() {
-        isLoading = true
-        errorMessage = ""
-        
-        Task {
-            do {
-                let response = try await apiService.forgotPassword(email: email)
-                
-                await MainActor.run {
-                    isLoading = false
-                    if response.success {
-                        // Сохраняем токен для использования на следующем экране
-                        print("✅ [ForgotPassword] Token received: \(response.token)")
-                        print("✅ [ForgotPassword] Expires at: \(response.expiresAt)")
-                        showSuccess = true
-                    } else {
-                        errorMessage = "Не удалось отправить запрос на восстановление пароля"
-                        showError = true
-                    }
-                }
-            } catch {
-                await MainActor.run {
-                    isLoading = false
-                    errorMessage = error.localizedDescription
-                    showError = true
+            .task(id: request) {
+                guard request != nil else { return }
+                busy = true
+                defer { busy = false }
+                do {
+                    _ = try await auth.forgotPassword(email: email.trimmingCharacters(in: .whitespacesAndNewlines))
+                    try Task.checkCancellation()
+                    sent = true
+                } catch {
+                    issue = ErrorHandler.classify(error)
                 }
             }
         }
-    }
-}
-
-struct ForgotPasswordView_Previews: PreviewProvider {
-    static var previews: some View {
-        ForgotPasswordView(email: .constant("test@example.com"))
     }
 }

@@ -2,12 +2,13 @@ import SwiftUI
 
 struct PlantAdviceSection: View {
     let plant: Plant
-    @StateObject private var viewModel: PlantAdviceViewModel
+    @StateObject private var viewModel: AdviceViewModel
+    @State private var request: UUID?
     @State private var isExpanded = false
     
-    init(plant: Plant) {
+    init(plant: Plant, apiService: any AIServiceProtocol) {
         self.plant = plant
-        _viewModel = StateObject(wrappedValue: PlantAdviceViewModel(plant: plant))
+        _viewModel = StateObject(wrappedValue: AdviceViewModel(service: apiService))
     }
     
     var body: some View {
@@ -53,9 +54,7 @@ struct PlantAdviceSection: View {
                     
                     // Кнопка получения совета
                     Button(action: {
-                        Task {
-                            await viewModel.getAdvice()
-                        }
+                        request = UUID()
                     }) {
                         HStack {
                             if viewModel.isLoading {
@@ -87,10 +86,12 @@ struct PlantAdviceSection: View {
         .padding()
         .background(AppColors.cardBackground)
         .cornerRadius(UIConstants.cornerRadius)
-        .onAppear {
-            // Настройка для конкретного растения уже выполнена в init
+
+        .appErrorAlert($viewModel.issue)
+        .task(id: request) {
+            guard request != nil else { return }
+            await viewModel.getAdvice(for: plant)
         }
-        .withErrorHandling()
     }
     
     private var adviceContent: some View {
@@ -103,7 +104,7 @@ struct PlantAdviceSection: View {
                         .fontWeight(.semibold)
                         .foregroundColor(AppColors.primary)
                     
-                    Text("для \(viewModel.plantName)")
+                    Text("для \(plant.name)")
                         .font(AppFonts.caption)
                         .foregroundColor(AppColors.textSecondary)
                 }
@@ -188,15 +189,4 @@ struct PlantAdviceSection: View {
         }
         .transition(.opacity.combined(with: .scale(scale: 0.95)))
     }
-}
-
-#Preview {
-    PlantAdviceSection(plant: Plant(
-        name: "Фикус Бенджамина",
-        species: "Ficus benjamina",
-        wateringFrequency: .weekly,
-        notes: "Любит свет и регулярный полив",
-        location: "Гостиная"
-    ))
-    .padding()
 }

@@ -1,74 +1,71 @@
-//
-//  ContentView.swift
-//  PlantHelper
-//
-//  Created by Никита Цветков on 12/10/2025.
-//
-
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var aiService: (any AIServiceProtocol)? = nil
+    @Entry var plantFiles: (any PlantFilesProtocol)? = nil
+}
+
 struct ContentView: View {
-    @StateObject private var plantStore = PlantStore()
-    @StateObject private var apiService = APIService.shared
-    
+    @ObservedObject var app: AppContainer
+
     var body: some View {
-        ZStack {
-            mainTabs
-                .opacity(apiService.isAuthenticated ? 1 : 0)
-                .allowsHitTesting(apiService.isAuthenticated)
-            
-            authView
-                .opacity(apiService.isAuthenticated ? 0 : 1)
-                .allowsHitTesting(!apiService.isAuthenticated)
-        }
-    }
-    
-    private var mainTabs: some View {
-        TabView {
-            HomeView()
-                .tabItem {
-                    Image(systemName: AppImages.houseIcon)
-                    Text(AppStrings.home)
-                }
-            
-            PlantsListView()
-                .tabItem {
-                    Image(systemName: AppImages.leafIcon)
-                    Text(AppStrings.plants)
-                }
-            
-            CalendarView()
-                .tabItem {
-                    Image(systemName: AppImages.calendarIcon)
-                    Text(AppStrings.calendar)
-                }
-            
-            AIChatView()
-                .tabItem {
-                    Image(systemName: AppImages.brainIcon)
-                    Text(AppStrings.aiAssistant)
-                }
-            
-            SettingsView()
-                .tabItem {
-                    Image(systemName: AppImages.settingsIcon)
-                    Text(AppStrings.settings)
-                }
-        }
-        .environmentObject(plantStore)
-        .accentColor(AppColors.primary)
-        .onAppear {
-            Task {
-                await plantStore.syncWithAPI()
+        Group {
+            if let session = app.session {
+                SessionTabs(session: session, plants: session.plants).id(session.id)
+            } else {
+                AuthView()
             }
         }
-    }
-    
-    private var authView: some View {
-        AuthView()
+        .environmentObject(app)
+        .task { app.restore() }
     }
 }
 
-#Preview {
-    ContentView()
+private struct SessionTabs: View {
+    let session: AppSession
+    @ObservedObject var plants: PlantStore
+    @State private var retry = UUID()
+
+    var body: some View {
+        TabView {
+            HomeView()
+                .tabItem { Label(AppStrings.home, systemImage: AppImages.houseIcon) }
+            PlantsListView()
+                .tabItem { Label(AppStrings.plants, systemImage: AppImages.leafIcon) }
+            CalendarView()
+                .tabItem { Label(AppStrings.calendar, systemImage: AppImages.calendarIcon) }
+            AIChatView(apiService: session.ai)
+                .tabItem { Label(AppStrings.aiAssistant, systemImage: AppImages.brainIcon) }
+            SettingsView()
+                .tabItem { Label(AppStrings.settings, systemImage: AppImages.settingsIcon) }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if case .failed(let issue) = plants.phase, !plants.plants.isEmpty {
+                VStack {
+                    Text(issue.localizedDescription)
+                    Button("Обновить растения") { retry = UUID() }
+                }
+                .font(.footnote)
+                .padding(8)
+                .frame(maxWidth: .infinity)
+                .background(.regularMaterial)
+            } else if plants.localStorageFailed {
+                Text("Не удалось обновить локальное хранилище.")
+                    .font(.footnote)
+                    .padding(8)
+                    .frame(maxWidth: .infinity)
+                    .background(.regularMaterial)
+            }
+        }
+        .tint(AppColors.primary)
+        .environmentObject(plants)
+        .environment(\.plantFiles, plants.files)
+        .environment(\.aiService, session.ai)
+        .task(id: retry) { await plants.refresh() }
+        .appErrorAlert($plants.mutationError)
+    }
 }
+
+#if DEBUG
+#Preview { ContentView(app: .fixtures()) }
+#endif

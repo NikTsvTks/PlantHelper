@@ -1,0 +1,4 @@
+// Override with Config/Local.xcconfig or an xcodebuild build setting.
+PLANTHELPER_API_BASE_URL =
+PLANTHELPER_MIGRATE_LEGACY_SESSION = NO
+#include? "Local.xcconfig"

@@ -8,11 +8,17 @@
 import SwiftUI
 
 struct AIChatView: View {
-    @EnvironmentObject private var plantStore: PlantStore
-    @StateObject private var viewModel = AIChatViewModel()
+    private let apiService: any AIServiceProtocol
+    @StateObject private var viewModel: AdviceViewModel
+    @State private var request: UUID?
+
+    init(apiService: any AIServiceProtocol) {
+        self.apiService = apiService
+        _viewModel = StateObject(wrappedValue: AdviceViewModel(service: apiService))
+    }
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
                     // Заголовок
@@ -35,13 +41,17 @@ struct AIChatView: View {
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    NavigationLink(destination: AIHistoryView()) {
-                        Image(systemName: "clock.arrow.circlepath")
+                    NavigationLink(destination: AIHistoryView(apiService: apiService)) {
+                        Label("История запросов", systemImage: "clock.arrow.circlepath")
                     }
                 }
             }
         }
-        .withErrorHandling()
+        .appErrorAlert($viewModel.issue)
+        .task(id: request) {
+            guard request != nil else { return }
+            await viewModel.getAdvice()
+        }
     }
     
     // MARK: - Header Section
@@ -81,9 +91,7 @@ struct AIChatView: View {
     
     private var getAdviceButton: some View {
         Button(action: {
-            Task {
-                await viewModel.getAdvice()
-            }
+            request = UUID()
         }) {
             HStack {
                 if viewModel.isLoading {
@@ -204,9 +212,4 @@ struct AIChatView: View {
         }
     }
     
-}
-
-#Preview {
-    AIChatView()
-        .environmentObject(PlantStore())
 }

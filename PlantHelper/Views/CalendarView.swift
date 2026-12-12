@@ -12,7 +12,7 @@ struct CalendarView: View {
     @State private var selectedDate = Date()
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     // Календарь
@@ -23,6 +23,7 @@ struct CalendarView: View {
                 }
                 .padding()
             }
+            .refreshable { await plantStore.refresh() }
             .navigationTitle("Календарь ухода")
         }
     }
@@ -33,7 +34,7 @@ struct CalendarComponent: View {
     @Binding var selectedDate: Date
     
     private let calendar = Calendar.current
-    private let dateFormatter = DateFormatter()
+    private let locale = Locale(identifier: "ru_RU")
     
     var body: some View {
         VStack(spacing: 16) {
@@ -75,8 +76,8 @@ struct CalendarComponent: View {
             
             // Календарная сетка
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 7), spacing: 8) {
-                ForEach(daysInMonth, id: \.self) { date in
-                    if let date = date {
+                ForEach(Array(daysInMonth.enumerated()), id: \.offset) { _, date in
+                    if let date {
                         DayView(
                             date: date,
                             isSelected: calendar.isDate(date, inSameDayAs: selectedDate),
@@ -99,25 +100,17 @@ struct CalendarComponent: View {
     }
     
     private var monthYearString: String {
-        dateFormatter.dateFormat = "MMMM yyyy"
-        dateFormatter.locale = Locale(identifier: "ru_RU")
-        return dateFormatter.string(from: selectedDate)
+        selectedDate.formatted(.dateTime.month(.wide).year().locale(locale))
     }
     
     private var weekdaySymbols: [String] {
-        // Начинаем неделю с понедельника
-        guard let symbols = dateFormatter.shortWeekdaySymbols else {
-            return ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-        }
-        return Array(symbols[1...]) + [symbols[0]]
+        ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
     }
-    
+
     private var daysInMonth: [Date?] {
-        guard let range = calendar.range(of: .day, in: .month, for: selectedDate) else {
-            return []
-        }
-        
-        let firstDayOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: selectedDate))!
+        guard let range = calendar.range(of: .day, in: .month, for: selectedDate),
+              let firstDayOfMonth = calendar.dateInterval(of: .month, for: selectedDate)?.start
+        else { return [] }
         let firstWeekday = calendar.component(.weekday, from: firstDayOfMonth)
         let numberOfDays = range.count
         
@@ -145,9 +138,7 @@ struct CalendarComponent: View {
     
     private func hasTasksForDate(_ date: Date) -> Bool {
         plantStore.plants.contains { plant in
-            guard let lastWatered = plant.lastWatered else { return false }
-            let daysSinceLastWatering = calendar.dateComponents([.day], from: lastWatered, to: date).day ?? 0
-            return daysSinceLastWatering >= plant.wateringFrequency.days
+            plant.isWateringScheduled(on: date, today: .now, calendar: calendar)
         }
     }
     
@@ -190,7 +181,10 @@ struct DayView: View {
             .background(backgroundColor)
             .cornerRadius(8)
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(.plain)
+        .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+        .accessibilityValue(hasTasks ? "Есть задачи" : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
     
     private var textColor: Color {
@@ -225,7 +219,7 @@ struct TasksForDateView: View {
                     .foregroundColor(.blue)
                     .font(.title2)
                 
-                Text("Задачи на \(DateFormatter.shortDate.string(from: selectedDate))")
+                Text("Задачи на \(selectedDate.formatted(date: .numeric, time: .omitted))")
                     .font(.headline)
                     .fontWeight(.semibold)
                 
@@ -251,9 +245,7 @@ struct TasksForDateView: View {
     
     private var tasksForSelectedDate: [Plant] {
         plantStore.plants.filter { plant in
-            guard let lastWatered = plant.lastWatered else { return true }
-            let daysSinceLastWatering = Calendar.current.dateComponents([.day], from: lastWatered, to: selectedDate).day ?? 0
-            return daysSinceLastWatering >= plant.wateringFrequency.days
+            plant.isWateringScheduled(on: selectedDate, today: .now, calendar: .current)
         }
     }
 }
@@ -289,7 +281,7 @@ struct TaskRowView: View {
                     do {
                         try await plantStore.waterPlant(plant)
                     } catch {
-                        print("Failed to water plant: \(error)")
+                        plantStore.report(error)
                     }
                 }
             }) {
@@ -329,7 +321,9 @@ struct EmptyTasksView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     CalendarView()
-        .environmentObject(PlantStore())
+        .fixturePreview()
 }
+#endif

@@ -7,8 +7,8 @@
 
 import Foundation
 
-struct Plant: Identifiable, Codable {
-    let id = UUID()
+struct Plant: Identifiable, Codable, Equatable, Sendable {
+    let id: UUID
     var serverId: String? // ID растения на сервере
     var name: String
     var species: String
@@ -21,11 +21,16 @@ struct Plant: Identifiable, Codable {
     var isWatered: Bool
     var location: String
     
-    init(name: String, species: String, imageName: String? = nil, wateringFrequency: WateringFrequency = .weekly, notes: String = "", location: String = "") {
+    init(
+        id: UUID = UUID(), name: String, species: String, imageName: String? = nil,
+        wateringFrequency: WateringFrequency = .weekly, notes: String = "", location: String = "",
+        dateAdded: Date = .now
+    ) {
+        self.id = id
         self.name = name
         self.species = species
         self.imageName = imageName
-        self.dateAdded = Date()
+        self.dateAdded = dateAdded
         self.lastWatered = nil
         self.wateringFrequency = wateringFrequency
         self.notes = notes
@@ -35,7 +40,7 @@ struct Plant: Identifiable, Codable {
     }
 }
 
-enum WateringFrequency: String, CaseIterable, Codable {
+enum WateringFrequency: String, CaseIterable, Codable, Sendable {
     case daily = "Ежедневно"
     case everyTwoDays = "Каждые 2 дня"
     case everyThreeDays = "Каждые 3 дня"
@@ -56,31 +61,28 @@ enum WateringFrequency: String, CaseIterable, Codable {
 }
 
 extension Plant {
-    var needsWatering: Bool {
-        // Если растение никогда не поливалось, нужно полить
-        guard let lastWatered = lastWatered else { return true }
-        
-        // Проверяем, прошло ли достаточно времени с последнего полива
-        let calendar = Calendar.current
-        let startOfLastWatered = calendar.startOfDay(for: lastWatered)
-        let startOfToday = calendar.startOfDay(for: Date())
-        let daysSinceLastWatering = calendar.dateComponents([.day], from: startOfLastWatered, to: startOfToday).day ?? 0
-        
-        return daysSinceLastWatering >= wateringFrequency.days
-    }
-    
+    var needsWatering: Bool { daysUntilNextWatering == 0 }
+
     var daysUntilNextWatering: Int {
-        guard let lastWatered = lastWatered else { return wateringFrequency.days }
-        
-        // Вычисляем разность в днях между последним поливом и сегодня
-        let calendar = Calendar.current
-        let startOfLastWatered = calendar.startOfDay(for: lastWatered)
-        let startOfToday = calendar.startOfDay(for: Date())
-        let daysSinceLastWatering = calendar.dateComponents([.day], from: startOfLastWatered, to: startOfToday).day ?? 0
-        
-        // Следующий полив через: частота полива - дни с последнего полива
-        let daysUntilNext = wateringFrequency.days - daysSinceLastWatering
-        
-        return max(0, daysUntilNext)
+        daysUntilNextWatering(on: .now, calendar: .current)
+    }
+
+    func daysUntilNextWatering(on date: Date, calendar: Calendar) -> Int {
+        guard let lastWatered else { return 0 }
+        let days = calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: lastWatered), to: calendar.startOfDay(for: date)
+        ).day ?? 0
+        return max(0, wateringFrequency.days - max(0, days))
+    }
+
+    func nextWateringDate(relativeTo date: Date, calendar: Calendar) -> Date? {
+        let today = calendar.startOfDay(for: date)
+        guard let lastWatered else { return today }
+        return calendar.date(byAdding: .day, value: wateringFrequency.days, to: calendar.startOfDay(for: lastWatered))
+    }
+
+    func isWateringScheduled(on date: Date, today: Date, calendar: Calendar) -> Bool {
+        guard let due = nextWateringDate(relativeTo: today, calendar: calendar) else { return false }
+        return calendar.startOfDay(for: date) >= max(due, calendar.startOfDay(for: today))
     }
 }

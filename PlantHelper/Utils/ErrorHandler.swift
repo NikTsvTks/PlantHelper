@@ -1,160 +1,65 @@
 import Foundation
 import SwiftUI
-import Combine
 
-// MARK: - Error Types
+enum AppError: LocalizedError, Equatable, Sendable {
+    case validation(String), network(String)
+    case authentication, forbidden, missing, server, data, storage, configuration, busy, unknown
 
-enum AppError: LocalizedError, Identifiable {
-    case networkError(String)
-    case authenticationError(String)
-    case validationError(String)
-    case decodingError(String)
-    case unknownError(String)
-    
-    var id: String {
-        switch self {
-        case .networkError(let message):
-            return "network_\(message.hashValue)"
-        case .authenticationError(let message):
-            return "auth_\(message.hashValue)"
-        case .validationError(let message):
-            return "validation_\(message.hashValue)"
-        case .decodingError(let message):
-            return "decoding_\(message.hashValue)"
-        case .unknownError(let message):
-            return "unknown_\(message.hashValue)"
-        }
-    }
-    
     var errorDescription: String? {
         switch self {
-        case .networkError(let message):
-            return "Ошибка сети: \(message)"
-        case .authenticationError(let message):
-            return "Ошибка авторизации: \(message)"
-        case .validationError(let message):
-            return "Ошибка валидации: \(message)"
-        case .decodingError(let message):
-            return "Ошибка декодирования: \(message)"
-        case .unknownError(let message):
-            return "Неизвестная ошибка: \(message)"
-        }
-    }
-    
-    var recoverySuggestion: String? {
-        switch self {
-        case .networkError:
-            return "Проверьте подключение к интернету и попробуйте снова"
-        case .authenticationError:
-            return "Попробуйте войти в систему заново"
-        case .validationError:
-            return "Проверьте правильность введенных данных"
-        case .decodingError:
-            return "Обратитесь в службу поддержки"
-        case .unknownError:
-            return "Попробуйте перезапустить приложение"
+        case .validation(let message), .network(let message): message
+        case .authentication: "Проверьте данные для входа или войдите снова."
+        case .forbidden: "У вас нет доступа к этому действию."
+        case .missing: "Запрошенные данные больше недоступны."
+        case .server: "Сервер не смог обработать запрос. Попробуйте позже."
+        case .data: "Не удалось прочитать данные сервера."
+        case .storage: "Не удалось выполнить операцию с данными на этом устройстве."
+        case .configuration: "Адрес сервера не настроен или недоступен для этой сборки."
+        case .busy: "Дождитесь окончания текущей операции."
+        case .unknown: "Не удалось выполнить действие. Попробуйте снова."
         }
     }
 }
 
-// MARK: - Error Handler
-
-@MainActor
-class ErrorHandler: ObservableObject {
-    @Published var currentError: AppError?
-    @Published var showError = false
-    
-    func handle(_ error: Error) {
-        let appError = convertToAppError(error)
-        currentError = appError
-        showError = true
-    }
-    
-    func handle(_ appError: AppError) {
-        currentError = appError
-        showError = true
-    }
-    
-    func clearError() {
-        currentError = nil
-        showError = false
-    }
-    
-    private func convertToAppError(_ error: Error) -> AppError {
-        if let apiError = error as? APIError {
-            return .networkError(apiError.message)
-        } else if let urlError = error as? URLError {
-            switch urlError.code {
-            case .notConnectedToInternet, .networkConnectionLost:
-                return .networkError("Нет подключения к интернету")
-            case .timedOut:
-                return .networkError("Превышено время ожидания")
-            default:
-                return .networkError(urlError.localizedDescription)
-            }
-        } else if error is DecodingError {
-            return .decodingError("Ошибка обработки данных")
-        } else {
-            return .unknownError(error.localizedDescription)
-        }
-    }
+func isCancellation(_ error: Error) -> Bool {
+    error is CancellationError || (error as? URLError)?.code == .cancelled
 }
 
-// MARK: - Error Alert View
+enum ErrorHandler {
+    static func classify(_ error: Error) -> AppError? {
+        if isCancellation(error) { return nil }
+        if let error = error as? AppError { return error }
+        if error is TokenStorageError { return .storage }
 
-struct ErrorAlertView: View {
-    let error: AppError
-    let onDismiss: () -> Void
-    
-    var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 50))
-                .foregroundColor(AppColors.error)
-            
-            Text(error.errorDescription ?? "Произошла ошибка")
-                .font(AppFonts.headline)
-                .multilineTextAlignment(.center)
-            
-            if let suggestion = error.recoverySuggestion {
-                Text(suggestion)
-                    .font(AppFonts.body)
-                    .foregroundColor(AppColors.textSecondary)
-                    .multilineTextAlignment(.center)
-            }
-            
-            Button("OK") {
-                onDismiss()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(AppColors.primary)
+        switch error as? NetworkError {
+        case .configuration: return .configuration
+        case .invalidRequest: return .validation("Проверьте введённые данные.")
+        case .transport(.notConnectedToInternet), .transport(.networkConnectionLost):
+            return .network("Нет подключения к интернету.")
+        case .transport(.timedOut): return .network("Сервер не ответил вовремя. Попробуйте снова.")
+        case .transport: return .network("Не удалось подключиться к серверу.")
+        case .invalidResponse, .decoding: return .data
+        case .http(400), .http(422), .rejected:
+            return .validation("Сервер отклонил запрос. Проверьте введённые данные.")
+        case .http(401): return .authentication
+        case .http(403): return .forbidden
+        case .http(404): return .missing
+        case .http: return .server
+        case nil: return .unknown
         }
-        .padding()
-    }
-}
-
-// MARK: - Error View Modifier
-
-struct ErrorHandlingModifier: ViewModifier {
-    @StateObject private var errorHandler = ErrorHandler()
-    
-    func body(content: Content) -> some View {
-        content
-            .environmentObject(errorHandler)
-            .alert("Ошибка", isPresented: $errorHandler.showError) {
-                Button("OK") {
-                    errorHandler.clearError()
-                }
-            } message: {
-                if let error = errorHandler.currentError {
-                    Text(error.errorDescription ?? "Произошла неизвестная ошибка")
-                }
-            }
     }
 }
 
 extension View {
-    func withErrorHandling() -> some View {
-        modifier(ErrorHandlingModifier())
+    func appErrorAlert(_ error: Binding<AppError?>) -> some View {
+        alert(
+            "Ошибка",
+            isPresented: Binding(get: { error.wrappedValue != nil }, set: { if !$0 { error.wrappedValue = nil } }),
+            presenting: error.wrappedValue
+        ) { _ in
+            Button("OK", role: .cancel) { error.wrappedValue = nil }
+        } message: { item in
+            Text(item.localizedDescription)
+        }
     }
 }

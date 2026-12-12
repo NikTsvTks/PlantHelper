@@ -9,13 +9,23 @@ import SwiftUI
 
 struct PlantDetailView: View {
     @EnvironmentObject private var plantStore: PlantStore
-    let plant: Plant
-    @State private var showingEditView = false
-    @State private var showingError = false
-    @State private var errorMessage = ""
+    @Environment(\.aiService) private var aiService
+    private let plantID: UUID
+    @State private var editing = false
+    @State private var waterRequest: UUID?
     @State private var isWatering = false
-    
+
+    init(plant: Plant) { plantID = plant.id }
+
     var body: some View {
+        if let plant = plantStore.plants.first(where: { $0.id == plantID }) {
+            details(for: plant)
+        } else {
+            ContentUnavailableView("Растение недоступно", systemImage: "leaf")
+        }
+    }
+
+    private func details(for plant: Plant) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // Заголовок с фото
@@ -27,9 +37,7 @@ struct PlantDetailView: View {
                 // Кнопка полива
                 if plant.needsWatering {
                     Button(action: {
-                        Task {
-                            await waterPlant()
-                        }
+                        waterRequest = UUID()
                     }) {
                         HStack {
                             if isWatering {
@@ -47,7 +55,7 @@ struct PlantDetailView: View {
                         .background(Color.blue)
                         .cornerRadius(10)
                     }
-                    .disabled(isWatering)
+                    .disabled(isWatering || plantStore.isMutating)
                 }
                 
                 // Основная информация
@@ -62,7 +70,7 @@ struct PlantDetailView: View {
                 WateringHistoryView(plant: plant)
                 
                 // AI Совет
-                PlantAdviceSection(plant: plant)
+                if let aiService { PlantAdviceSection(plant: plant, apiService: aiService) }
             }
             .padding()
         }
@@ -71,34 +79,22 @@ struct PlantDetailView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button("Изменить") {
-                    showingEditView = true
+                    editing = true
                 }
             }
         }
-        .sheet(isPresented: $showingEditView) {
-            EditPlantView(plant: plant)
+        .sheet(isPresented: $editing) {
+            NavigationStack { PlantEditorView(plant: plant) }
         }
-        .alert("Ошибка", isPresented: $showingError) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(errorMessage)
-        }
-    }
-    
-    private func waterPlant() async {
-        isWatering = true
-        
-        do {
-            try await plantStore.waterPlant(plant)
-        } catch {
-            await MainActor.run {
-                errorMessage = "Ошибка при поливе растения: \(error.localizedDescription)"
-                showingError = true
+        .task(id: waterRequest) {
+            guard waterRequest != nil else { return }
+            isWatering = true
+            defer { isWatering = false }
+            do {
+                try await plantStore.waterPlant(plant)
+            } catch {
+                plantStore.report(error)
             }
-        }
-        
-        await MainActor.run {
-            isWatering = false
         }
     }
 }
@@ -189,7 +185,7 @@ struct WateringInfoView: View {
                 if let lastWatered = plant.lastWatered {
                     InfoRowView(
                         title: "Последний полив",
-                        value: DateFormatter.shortDate.string(from: lastWatered)
+                        value: lastWatered.formatted(date: .numeric, time: .omitted)
                     )
                 } else {
                     InfoRowView(
@@ -231,7 +227,7 @@ struct PlantInfoView: View {
             VStack(spacing: 8) {
                 InfoRowView(
                     title: "Дата добавления",
-                    value: DateFormatter.shortDate.string(from: plant.dateAdded)
+                    value: plant.dateAdded.formatted(date: .numeric, time: .omitted)
                 )
                 
                 InfoRowView(
@@ -296,13 +292,15 @@ struct WateringHistoryView: View {
             
             if let lastWatered = plant.lastWatered {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Последний полив: \(DateFormatter.fullDate.string(from: lastWatered))")
+                    Text("Последний полив: \(lastWatered.formatted(date: .complete, time: .omitted))")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                     
-                    Text("Следующий полив: \(DateFormatter.fullDate.string(from: Calendar.current.date(byAdding: .day, value: plant.wateringFrequency.days, to: lastWatered) ?? Date()))")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                    if let next = plant.nextWateringDate(relativeTo: .now, calendar: .current) {
+                        Text("Следующий полив: \(next.formatted(date: .complete, time: .omitted))")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
                 }
             } else {
                 Text("Растение еще не поливали")
@@ -337,182 +335,6 @@ struct InfoRowView: View {
     }
 }
 
-struct EditPlantView: View {
-    @EnvironmentObject private var plantStore: PlantStore
-    @Environment(\.presentationMode) private var presentationMode
-    let plant: Plant
-    
-    @State private var name: String
-    @State private var species: String
-    @State private var location: String
-    @State private var notes: String
-    @State private var wateringFrequency: WateringFrequency
-    @State private var isHealthy: Bool
-    @State private var selectedImage: UIImage?
-    @State private var showingImagePicker = false
-    @State private var showingError = false
-    @State private var errorMessage = ""
-    @State private var isSaving = false
-    
-    private var isFormValid: Bool {
-        !name.isEmpty && !species.isEmpty
-    }
-    
-    init(plant: Plant) {
-        self.plant = plant
-        self._name = State(initialValue: plant.name)
-        self._species = State(initialValue: plant.species)
-        self._location = State(initialValue: plant.location)
-        self._notes = State(initialValue: plant.notes)
-        self._wateringFrequency = State(initialValue: plant.wateringFrequency)
-        self._isHealthy = State(initialValue: plant.isHealthy)
-    }
-    
-    var body: some View {
-        NavigationView {
-            Form {
-                Section(header: Text("Основная информация")) {
-                    TextField("Название растения", text: $name)
-                    TextField("Вид/сорт", text: $species)
-                    TextField("Местоположение", text: $location)
-                }
-                
-                Section(header: Text("Уход")) {
-                    Picker("Частота полива", selection: $wateringFrequency) {
-                        ForEach(WateringFrequency.allCases, id: \.self) { frequency in
-                            Text(frequency.rawValue).tag(frequency)
-                        }
-                    }
-                    
-                    Toggle("Растение здоровое", isOn: $isHealthy)
-                }
-                
-                Section(header: Text("Фотография")) {
-                    Button(action: {
-                        showingImagePicker = true
-                    }) {
-                        HStack {
-                            if let selectedImage = selectedImage {
-                                Image(uiImage: selectedImage)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                                    .frame(width: 60, height: 60)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                            } else if let imageName = plant.imageName,
-                                      let image = ImageManager.shared.loadImage(named: imageName) {
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                                    .frame(width: 60, height: 60)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                            } else {
-                                Image(systemName: "camera")
-                                    .font(.title2)
-                                    .foregroundColor(.blue)
-                                    .frame(width: 60, height: 60)
-                                    .background(Color.blue.opacity(0.1))
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                            }
-                            
-                            Text(selectedImage == nil && plant.imageName == nil ? "Добавить фото" : "Изменить фото")
-                                .foregroundColor(.blue)
-                            
-                            Spacer()
-                        }
-                    }
-                }
-                
-                Section(header: Text("Дополнительно")) {
-                    TextField("Заметки", text: $notes, axis: .vertical)
-                        .lineLimit(3...6)
-                }
-            }
-            .navigationTitle("Изменить растение")
-            .navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: $showingImagePicker) {
-                ImagePicker(selectedImage: $selectedImage)
-            }
-            .alert("Ошибка", isPresented: $showingError) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text(errorMessage)
-            }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Отмена") {
-                        presentationMode.wrappedValue.dismiss()
-                    }
-                }
-                
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Сохранить") {
-                        Task {
-                            await saveChanges()
-                        }
-                    }
-                    .disabled(!isFormValid || isSaving)
-                }
-            }
-        }
-    }
-    
-    private func saveChanges() async {
-        isSaving = true
-        
-        do {
-            var updatedPlant = plant
-            updatedPlant.name = name
-            updatedPlant.species = species
-            updatedPlant.location = location
-            updatedPlant.notes = notes
-            updatedPlant.wateringFrequency = wateringFrequency
-            updatedPlant.isHealthy = isHealthy
-            
-            // Обновляем изображение, если выбрано новое
-            if let selectedImage = selectedImage {
-                // Удаляем старое изображение, если оно есть
-                if let oldImageName = plant.imageName {
-                    ImageManager.shared.deleteImage(named: oldImageName)
-                }
-                
-                // Сохраняем новое изображение
-                if let imageName = ImageManager.shared.saveImage(selectedImage, for: plant.id) {
-                    updatedPlant.imageName = imageName
-                }
-            }
-            
-            try await plantStore.updatePlant(updatedPlant)
-            await MainActor.run {
-                presentationMode.wrappedValue.dismiss()
-            }
-        } catch {
-            await MainActor.run {
-                errorMessage = "Ошибка при обновлении растения: \(error.localizedDescription)"
-                showingError = true
-            }
-        }
-        
-        await MainActor.run {
-            isSaving = false
-        }
-    }
-}
-
-extension DateFormatter {
-    static let shortDate: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .short
-        return formatter
-    }()
-    
-    static let fullDate: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .full
-        return formatter
-    }()
-}
-
-#Preview {
-    PlantDetailView(plant: Plant(name: "Фикус", species: "Ficus benjamina", wateringFrequency: .weekly, notes: "Любит свет", location: "Гостиная"))
-        .environmentObject(PlantStore())
-}
+#if DEBUG
+#Preview { ContentView(app: .fixtures(signedIn: true)) }
+#endif

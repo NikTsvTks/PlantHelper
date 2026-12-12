@@ -39,21 +39,22 @@ struct PlantsListView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                plantsListView
-                    .opacity(filteredPlants.isEmpty ? 0 : 1)
-                    .allowsHitTesting(!filteredPlants.isEmpty)
-
-                emptyStateView
-                    .opacity(filteredPlants.isEmpty ? 1 : 0)
-                    .allowsHitTesting(filteredPlants.isEmpty)
+            Group {
+                if plantStore.plants.isEmpty {
+                    PlantCollectionStatus { emptyStateView }
+                } else {
+                    plantsListView.overlay {
+                        if filteredPlants.isEmpty { emptyStateView }
+                    }
+                }
             }
+            .refreshable { await plantStore.refresh() }
             .navigationTitle("Все растения")
             .searchable(text: $searchText, prompt: "Поиск растений")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(destination: AddPlantView()) {
-                        Image(systemName: AppImages.plusIcon)
+                    NavigationLink(destination: PlantEditorView()) {
+                        Label("Добавить растение", systemImage: AppImages.plusIcon)
                     }
                 }
             }
@@ -102,14 +103,13 @@ struct PlantsListView: View {
     }
 
     private func deletePlants(offsets: IndexSet) {
+        let visible = filteredPlants
+        let plants = offsets.compactMap { visible.indices.contains($0) ? visible[$0] : nil }
         Task {
-            for index in offsets {
-                let plant = filteredPlants[index]
-                do {
-                    try await plantStore.deletePlant(plant)
-                } catch {
-                    print("Failed to delete plant: \(error)")
-                }
+            do {
+                try await plantStore.deletePlants(plants)
+            } catch {
+                plantStore.report(error)
             }
         }
     }
@@ -183,7 +183,7 @@ struct PlantListRowView: View {
             do {
                 try await plantStore.waterPlant(plant)
             } catch {
-                print("Failed to water plant: \(error)")
+                plantStore.report(error)
             }
         }
     }
@@ -206,7 +206,7 @@ struct EmptyStateView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
 
-            NavigationLink(destination: AddPlantView()) {
+            NavigationLink(destination: PlantEditorView()) {
                 Text("Добавить растение")
                     .font(.headline)
                     .foregroundColor(.white)
@@ -220,7 +220,9 @@ struct EmptyStateView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     PlantsListView()
-        .environmentObject(PlantStore())
+        .fixturePreview()
 }
+#endif
