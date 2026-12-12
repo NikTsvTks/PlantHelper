@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PlantHelperAPIBaseURL</key>
+	<string>$(PLANTHELPER_API_BASE_URL)</string>
+	<key>PlantHelperMigrateLegacySession</key>
+	<string>$(PLANTHELPER_MIGRATE_LEGACY_SESSION)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>PlantHelper подключается к указанному вами серверу в локальной сети.</string>
+</dict>
+</plist>

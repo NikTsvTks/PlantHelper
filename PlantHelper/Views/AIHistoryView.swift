@@ -8,13 +8,27 @@
 import SwiftUI
 
 struct AIHistoryView: View {
-    @StateObject private var viewModel = AIHistoryViewModel()
+    @StateObject private var viewModel: AIHistoryViewModel
+    @State private var refreshID = UUID()
+    @State private var pageID: UUID?
+
+    init(apiService: any AIServiceProtocol) {
+        _viewModel = StateObject(wrappedValue: AIHistoryViewModel(service: apiService))
+    }
     
     var body: some View {
         ZStack {
             if viewModel.isLoading && viewModel.historyItems.isEmpty {
                 ProgressView("Загрузка истории...")
-            } else if viewModel.isEmpty {
+            } else if viewModel.historyItems.isEmpty, let issue = viewModel.issue {
+                ContentUnavailableView {
+                    Label("История недоступна", systemImage: "exclamationmark.circle")
+                } description: {
+                    Text(issue.localizedDescription)
+                } actions: {
+                    Button("Повторить") { refreshID = UUID() }
+                }
+            } else if viewModel.historyItems.isEmpty {
                 emptyStateView
             } else {
                 historyListView
@@ -25,29 +39,24 @@ struct AIHistoryView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: {
-                    Task {
-                        await viewModel.refresh()
-                    }
+                    refreshID = UUID()
                 }) {
                     Image(systemName: "arrow.clockwise")
                 }
                 .disabled(viewModel.isLoading)
             }
         }
-        .task {
-            await viewModel.loadHistory()
+        .task(id: refreshID) { await viewModel.refresh() }
+        .task(id: pageID) {
+            guard pageID != nil else { return }
+            await viewModel.loadMore()
         }
-        .alert("Ошибка", isPresented: .constant(viewModel.errorMessage != nil)) {
-            Button("OK") {
-                viewModel.errorMessage = nil
-            }
-        } message: {
-            if let error = viewModel.errorMessage {
-                Text(error)
-            }
-        }
+        .appErrorAlert(Binding(
+            get: { viewModel.historyItems.isEmpty ? nil : viewModel.issue },
+            set: { viewModel.issue = $0 }
+        ))
     }
-    
+
     // MARK: - Empty State
     
     private var emptyStateView: some View {
@@ -74,15 +83,13 @@ struct AIHistoryView: View {
         ScrollView {
             LazyVStack(spacing: 16) {
                 ForEach(viewModel.historyItems) { item in
-                    HistoryItemCard(item: item, formattedDate: viewModel.formattedDate)
+                    HistoryItemCard(item: item, formattedDate: AIHistoryViewModel.formattedDate)
                 }
                 
                 // Кнопка загрузки еще
                 if viewModel.hasMore {
                     Button(action: {
-                        Task {
-                            await viewModel.loadMore()
-                        }
+                        pageID = UUID()
                     }) {
                         HStack {
                             if viewModel.isLoadingMore {
@@ -208,8 +215,3 @@ struct HistoryItemCard: View {
         .shadow(color: Color.black.opacity(0.05), radius: 5, x: 0, y: 2)
     }
 }
-
-#Preview {
-    AIHistoryView()
-}
-

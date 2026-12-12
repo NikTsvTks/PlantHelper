@@ -9,6 +9,7 @@ import SwiftUI
 
 struct PlantsListView: View {
     @EnvironmentObject private var plantStore: PlantStore
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var searchText = ""
     @State private var selectedFilter: PlantFilter = .all
 
@@ -39,21 +40,22 @@ struct PlantsListView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                plantsListView
-                    .opacity(filteredPlants.isEmpty ? 0 : 1)
-                    .allowsHitTesting(!filteredPlants.isEmpty)
-
-                emptyStateView
-                    .opacity(filteredPlants.isEmpty ? 1 : 0)
-                    .allowsHitTesting(filteredPlants.isEmpty)
+            Group {
+                if plantStore.plants.isEmpty {
+                    PlantCollectionStatus { emptyStateView }
+                } else {
+                    plantsListView.overlay {
+                        if filteredPlants.isEmpty { emptyStateView }
+                    }
+                }
             }
+            .refreshable { await plantStore.refresh() }
             .navigationTitle("Все растения")
             .searchable(text: $searchText, prompt: "Поиск растений")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(destination: AddPlantView()) {
-                        Image(systemName: AppImages.plusIcon)
+                    NavigationLink(destination: PlantEditorView()) {
+                        Label("Добавить растение", systemImage: AppImages.plusIcon)
                     }
                 }
             }
@@ -63,13 +65,11 @@ struct PlantsListView: View {
     private var plantsListView: some View {
         List {
             Section {
-                Picker("Фильтр", selection: $selectedFilter) {
-                    ForEach(PlantFilter.allCases, id: \.self) { filter in
-                        Text(filter.rawValue)
-                            .tag(filter)
-                    }
+                if dynamicTypeSize.isAccessibilitySize {
+                    filterPicker.pickerStyle(.menu)
+                } else {
+                    filterPicker.pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
             }
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             .listRowBackground(Color.clear)
@@ -82,6 +82,14 @@ struct PlantsListView: View {
             .onDelete(perform: deletePlants)
         }
         .listStyle(.insetGrouped)
+    }
+
+    private var filterPicker: some View {
+        Picker("Фильтр", selection: $selectedFilter) {
+            ForEach(PlantFilter.allCases, id: \.self) { filter in
+                Text(filter.rawValue).tag(filter)
+            }
+        }
     }
 
     private var emptyStateView: some View {
@@ -102,14 +110,13 @@ struct PlantsListView: View {
     }
 
     private func deletePlants(offsets: IndexSet) {
+        let visible = filteredPlants
+        let plants = offsets.compactMap { visible.indices.contains($0) ? visible[$0] : nil }
         Task {
-            for index in offsets {
-                let plant = filteredPlants[index]
-                do {
-                    try await plantStore.deletePlant(plant)
-                } catch {
-                    print("Failed to delete plant: \(error)")
-                }
+            do {
+                try await plantStore.deletePlants(plants)
+            } catch {
+                plantStore.report(error)
             }
         }
     }
@@ -122,7 +129,7 @@ struct PlantsListView: View {
 
 enum PlantFilter: String, CaseIterable {
     case all = "Все"
-    case needsWatering = "Требуют полива"
+    case needsWatering = "К поливу"
     case healthy = "Здоровые"
     case recent = "Недавние"
 }
@@ -183,7 +190,7 @@ struct PlantListRowView: View {
             do {
                 try await plantStore.waterPlant(plant)
             } catch {
-                print("Failed to water plant: \(error)")
+                plantStore.report(error)
             }
         }
     }
@@ -206,7 +213,7 @@ struct EmptyStateView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
 
-            NavigationLink(destination: AddPlantView()) {
+            NavigationLink(destination: PlantEditorView()) {
                 Text("Добавить растение")
                     .font(.headline)
                     .foregroundColor(.white)
@@ -220,7 +227,9 @@ struct EmptyStateView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     PlantsListView()
-        .environmentObject(PlantStore())
+        .fixturePreview()
 }
+#endif

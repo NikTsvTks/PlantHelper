@@ -72,19 +72,22 @@ struct HomeView: View {
                     }
                     .listStyle(.insetGrouped)
                 } else {
-                    AppEmptyStateView(
-                        icon: AppImages.leafIcon,
-                        title: "Пока нет растений",
-                        message: "Добавьте первое растение, чтобы начать вести уход и получать напоминания."
-                    )
-                    .padding()
+                    PlantCollectionStatus {
+                        AppEmptyStateView(
+                            icon: AppImages.leafIcon,
+                            title: "Пока нет растений",
+                            message: "Добавьте первое растение, чтобы начать вести уход."
+                        )
+                        .padding()
+                    }
                 }
             }
+            .refreshable { await plantStore.refresh() }
             .navigationTitle("Мои растения")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(destination: AddPlantView()) {
-                        Image(systemName: AppImages.plusIcon)
+                    NavigationLink(destination: PlantEditorView()) {
+                        Label("Добавить растение", systemImage: AppImages.plusIcon)
                     }
                 }
             }
@@ -224,13 +227,15 @@ struct PlantRowView: View {
             do {
                 try await plantStore.waterPlant(plant)
             } catch {
-                print("Failed to water plant: \(error)")
+                plantStore.report(error)
             }
         }
     }
 }
 
+#if DEBUG
 #Preview {
     HomeView()
-        .environmentObject(PlantStore())
+        .fixturePreview()
 }
+#endif

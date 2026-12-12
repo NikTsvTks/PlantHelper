@@ -9,9 +9,11 @@ import SwiftUI
 
 @main
 struct PlantHelperApp: App {
+    @StateObject private var app = AppContainer.live()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(app: app)
         }
     }
 }

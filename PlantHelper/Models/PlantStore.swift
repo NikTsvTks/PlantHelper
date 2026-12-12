@@ -1,178 +1,262 @@
-//
-//  PlantStore.swift
-//  PlantHelper
-//
-//  Created by Никита Цветков on 12/10/2025.
-//
-
-import Foundation
-import SwiftUI
 import Combine
+import Foundation
+import OSLog
 
-class PlantStore: ObservableObject {
-    @Published var plants: [Plant] = []
-    @Published var isOnline = false
-    
-    private let saveKey = "SavedPlants"
-    private let apiService = APIService.shared
-    
-    init() {
-        loadPlants()
-        // Приложение теперь работает только с серверными данными
-        // Локальные данные загружаются только для офлайн режима
+@MainActor
+final class PlantStore: ObservableObject {
+    enum Phase: Equatable {
+        case idle, loading, loaded, failed(AppError)
     }
-    
-    func addPlant(_ plant: Plant) async throws {
-        // Добавляем только на сервер
-        try await addPlantToAPI(plant)
-        // addPlantToAPI уже обновляет локальный массив, поэтому дополнительное добавление не нужно
+
+    @Published private(set) var plants: [Plant] = []
+    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var isMutating = false
+    @Published var mutationError: AppError?
+    @Published private(set) var localStorageFailed = false
+
+    let files: any PlantFilesProtocol
+    private let service: any PlantServiceProtocol
+    private let userID: String
+    private let adapter: PlantAdapter
+    private var legacy: [String: Plant]
+    private var finishMigration: (() -> Void)?
+    private var active = true
+    private var hasLoadedCache = false
+    private var generation = UUID()
+    private var revision = 0
+    private var isPruning = false
+    private var unconfirmedPhotos: Set<String> = []
+
+    init(
+        service: any PlantServiceProtocol, files: any PlantFilesProtocol, userID: String, namespace: String,
+        legacyPlants: [Plant] = [], finishMigration: (() -> Void)? = nil
+    ) {
+        self.service = service
+        self.files = files
+        self.userID = userID
+        self.adapter = PlantAdapter(namespace: namespace)
+        self.legacy = Self.byServerID(legacyPlants)
+        self.finishMigration = finishMigration
     }
-    
-    func updatePlant(_ plant: Plant) async throws {
-        // Обновляем только на сервере
-        try await updatePlantInAPI(plant)
-        // updatePlantInAPI уже обновляет локальный массив, поэтому дополнительное обновление не нужно
-    }
-    
-    func deletePlant(_ plant: Plant) async throws {
-        print("🗑️ [PlantStore] Deleting plant: \(plant.name) (Local ID: \(plant.id), Server ID: \(plant.serverId ?? "none"))")
-        
-        // Удаляем только с сервера
-        try await deletePlantFromAPI(plant)
-        // Если успешно удалено с сервера, удаляем локально
-        await MainActor.run {
-            self.plants.removeAll { $0.id == plant.id }
-            self.savePlants()
-            print("🗑️ [PlantStore] Plant deleted from server and locally: \(plant.name)")
+
+    func refresh() async {
+        guard active, !isMutating, !isPruning, !Task.isCancelled else { return }
+        let request = UUID()
+        generation = request
+        phase = .loading
+        defer {
+            if current(request), phase == .loading { phase = plants.isEmpty ? .idle : .loaded }
         }
-    }
-    
-    func waterPlant(_ plant: Plant) async throws {
-        print("💧 [PlantStore] Watering plant: \(plant.name) (Local ID: \(plant.id), Server ID: \(plant.serverId ?? "none"))")
-        
-        // Поливаем только на сервере
-        let updatedAPIPlant = try await apiService.waterPlant(id: plant.serverId ?? "")
-        print("💧 [PlantStore] Received from server - lastWatered: '\(updatedAPIPlant.lastWatered ?? "nil")', isWatered: \(updatedAPIPlant.isWatered)")
-        
-        // Обновляем локально с данными с сервера, сохраняя существующий ID
-        await MainActor.run {
-            if let index = self.plants.firstIndex(where: { $0.id == plant.id }) {
-                let plantAdapter = PlantAdapter()
-                let updatedPlant = plantAdapter.updateFromAPI(self.plants[index], with: updatedAPIPlant)
-                self.plants[index] = updatedPlant
-                self.savePlants()
-                print("💧 [PlantStore] Successfully watered plant on server and locally: \(plant.name)")
-                print("💧 [PlantStore] Updated plant - lastWatered: \(updatedPlant.lastWatered?.description ?? "nil"), isWatered: \(updatedPlant.isWatered)")
-            } else {
-                print("❌ [PlantStore] Plant not found in local array for update")
+
+        if !hasLoadedCache {
+            do {
+                let cached = try await files.load()
+                guard current(request), !Task.isCancelled else { return }
+                plants = cached
+                hasLoadedCache = true
+            } catch {
+                guard current(request), !Task.isCancelled else { return }
+                reportStorageError()
+                hasLoadedCache = true
             }
         }
-    }
-    
-    // MARK: - API Integration
-    
-    func syncWithAPI() async {
-        guard apiService.isAuthenticated else { return }
-        
+
         do {
-            let apiPlants = try await apiService.getPlants()
-            let adapter = PlantAdapter()
-            let existingByServerId = Dictionary(
-                uniqueKeysWithValues: plants.compactMap { plant -> (String, Plant)? in
-                    guard let serverId = plant.serverId else { return nil }
-                    return (serverId, plant)
-                }
-            )
-            let syncedPlants = apiPlants.map { apiPlant in
-                if let existing = existingByServerId[apiPlant.id] {
-                    return adapter.updateFromAPI(existing, with: apiPlant)
-                }
-                return adapter.fromAPI(apiPlant)
+            let response = try await service.getPlants()
+            guard current(request), !Task.isCancelled else { return }
+            let existing = Self.byServerID(plants)
+            var seen = Set<String>()
+            let updated = try response.map { dto in
+                try verify(dto)
+                guard seen.insert(dto.id).inserted else { throw AppError.data }
+                return try adapter.plant(from: dto, preserving: existing[dto.id] ?? legacy[dto.id])
             }
-            
-            await MainActor.run {
-                // Полностью заменяем локальные данные серверными
-                self.plants = syncedPlants
-                self.isOnline = true
-                self.savePlants()
-                print("🔄 [PlantStore] Synced \(syncedPlants.count) plants from server")
+
+            var migrationSucceeded = true
+            for record in updated {
+                guard current(request), !Task.isCancelled else { return }
+                if let id = record.serverId, let name = record.imageName, legacy[id]?.imageName == name {
+                    do {
+                        try await files.importPhoto(named: name)
+                    } catch {
+                        guard current(request) else { return }
+                        migrationSucceeded = false
+                        reportStorageError()
+                    }
+                }
+            }
+
+            guard current(request), !Task.isCancelled else { return }
+            plants = updated
+            phase = .loaded
+            if await persist(), current(request), !Task.isCancelled {
+                if migrationSucceeded {
+                    legacy.removeAll()
+                    finishMigration?()
+                    finishMigration = nil
+                }
+                unconfirmedPhotos.removeAll()
+                await prunePhotos()
             }
         } catch {
-            await MainActor.run {
-                self.isOnline = false
+            guard current(request), !Task.isCancelled, let issue = ErrorHandler.classify(error) else { return }
+            phase = .failed(issue)
+        }
+    }
+
+    func addPlant(_ plant: Plant, photo: Data? = nil) async throws {
+        try await mutate {
+            let submitted = try await withPhoto(photo, for: plant)
+            let dto = try await service.createPlant(PlantAdapter.createRequest(submitted))
+            try checkActive()
+            try verify(dto)
+            guard !plants.contains(where: { $0.serverId == dto.id }) else { throw AppError.data }
+            plants.append(try adapter.plant(from: dto))
+        }
+    }
+
+    func updatePlant(_ plant: Plant, photo: Data? = nil) async throws {
+        try await mutate {
+            let index = try index(for: plant)
+            let id = try serverID(at: index)
+            let submitted = try await withPhoto(photo, for: plant)
+            let dto = try await service.updatePlant(id: id, PlantAdapter.updateRequest(submitted))
+            try checkActive()
+            try verify(dto, id: id)
+            plants[index] = try adapter.plant(from: dto, preserving: plants[index])
+        }
+    }
+
+    func waterPlant(_ plant: Plant) async throws {
+        try await mutate {
+            let index = try index(for: plant)
+            let id = try serverID(at: index)
+            let dto = try await service.waterPlant(id: id)
+            try checkActive()
+            try verify(dto, id: id)
+            plants[index] = try adapter.plant(from: dto, preserving: plants[index])
+        }
+    }
+
+    func deletePlant(_ plant: Plant) async throws { try await deletePlants([plant]) }
+
+    func deletePlants(_ selection: [Plant]) async throws {
+        guard !selection.isEmpty else { return }
+        try await mutate {
+            // The server deletes one plant at a time. Persist each acknowledged deletion.
+            for (offset, plant) in selection.enumerated() {
+                let index = try index(for: plant)
+                try await service.deletePlant(id: serverID(at: index))
+                try checkActive()
+                plants.remove(at: index)
+                if offset < selection.count - 1, await persist() { await prunePhotos() }
             }
-            print("Failed to sync with API: \(error)")
         }
     }
-    
-    
-    func addPlantToAPI(_ plant: Plant) async throws {
-        guard apiService.isAuthenticated else {
-            throw APIError(message: "Not authenticated", statusCode: 401)
+
+    func report(_ error: Error) {
+        if active, let issue = ErrorHandler.classify(error) { mutationError = issue }
+    }
+
+    func invalidate() {
+        active = false
+        plants.removeAll()
+        mutationError = nil
+        phase = .idle
+        legacy.removeAll()
+        unconfirmedPhotos.removeAll()
+        finishMigration = nil
+    }
+
+    private func mutate(_ operation: () async throws -> Void) async throws {
+        try checkActive()
+        guard !isMutating, !isPruning else { throw AppError.busy }
+        isMutating = true
+        generation = UUID()
+        if phase == .loading { phase = plants.isEmpty ? .idle : .loaded }
+        let previouslyUnconfirmed = unconfirmedPhotos
+        defer { isMutating = false }
+        try await operation()
+        guard active else { throw CancellationError() }
+        unconfirmedPhotos = previouslyUnconfirmed
+        phase = .loaded
+        if await persist() { await prunePhotos() }
+    }
+
+    private func withPhoto(_ data: Data?, for plant: Plant) async throws -> Plant {
+        guard let data else { return plant }
+        var result = plant
+        do {
+            let name = try await files.savePhoto(data)
+            guard active else { throw CancellationError() }
+            result.imageName = name
+            // A transport failure can come after the server saves the name.
+            unconfirmedPhotos.insert(name)
+        } catch {
+            if isCancellation(error) { throw CancellationError() }
+            reportStorageError()
+            throw AppError.storage
         }
-        
-        print("🌱 [PlantStore] Adding plant to API: \(plant.name) (Local ID: \(plant.id))")
-        let request = PlantAdapter().toCreateRequest(plant)
-        let apiPlant = try await apiService.createPlant(request)
-        let syncedPlant = PlantAdapter().fromAPI(apiPlant)
-        
-        await MainActor.run {
-            // Обновляем существующее растение или добавляем новое
-            if let index = self.plants.firstIndex(where: { $0.id == plant.id }) {
-                print("🌱 [PlantStore] Updating existing plant: \(plant.name) (Server ID: \(syncedPlant.serverId ?? "none"))")
-                self.plants[index] = syncedPlant
-            } else {
-                print("🌱 [PlantStore] Adding new plant: \(plant.name) (Server ID: \(syncedPlant.serverId ?? "none"))")
-                self.plants.append(syncedPlant)
-            }
-            self.savePlants()
+        try checkActive()
+        return result
+    }
+
+    private func persist() async -> Bool {
+        guard active else { return false }
+        revision += 1
+        do {
+            try await files.save(plants, revision: revision)
+            return true
+        } catch {
+            if !isCancellation(error) { reportStorageError() }
+            return false
         }
     }
-    
-    func updatePlantInAPI(_ plant: Plant) async throws {
-        guard apiService.isAuthenticated else {
-            throw APIError(message: "Not authenticated", statusCode: 401)
-        }
-        guard let serverId = plant.serverId else {
-            print("🌿 [PlantStore] Plant has no server ID, skipping API update: \(plant.name)")
-            return
-        }
-        
-        let request = PlantAdapter.toUpdateRequest(plant)
-        let apiPlant = try await apiService.updatePlant(id: serverId, request)
-        let syncedPlant = PlantAdapter().fromAPI(apiPlant)
-        
-        await MainActor.run {
-            if let index = self.plants.firstIndex(where: { $0.id == plant.id }) {
-                print("🌿 [PlantStore] Updated plant on server: \(plant.name) (Server ID: \(serverId))")
-                self.plants[index] = syncedPlant
-                self.savePlants()
-            }
+
+    private func prunePhotos() async {
+        guard active else { return }
+        isPruning = true
+        defer { isPruning = false }
+        do {
+            try await files.removePhotos(except: unconfirmedPhotos.union(plants.compactMap(\.imageName)))
+        } catch {
+            if !isCancellation(error) { reportStorageError() }
         }
     }
-    
-    func deletePlantFromAPI(_ plant: Plant) async throws {
-        guard apiService.isAuthenticated else { 
-            throw APIError(message: "Not authenticated", statusCode: 401)
-        }
-        guard let serverId = plant.serverId else {
-            throw APIError(message: "Plant has no server ID", statusCode: 400)
-        }
-        
-        try await apiService.deletePlant(id: serverId)
-        print("🗑️ [PlantStore] Successfully deleted plant from server: \(plant.name) (Server ID: \(serverId))")
+
+    private func reportStorageError() {
+        guard active else { return }
+        AppLog.persistence.error("Plant files could not be updated")
+        localStorageFailed = true
     }
-    
-    private func savePlants() {
-        if let encoded = try? JSONEncoder().encode(plants) {
-            UserDefaults.standard.set(encoded, forKey: saveKey)
+
+    private func current(_ request: UUID) -> Bool { active && generation == request }
+
+    private func checkActive() throws {
+        try Task.checkCancellation()
+        guard active else { throw CancellationError() }
+    }
+
+    private func verify(_ dto: APIPlant, id: String? = nil) throws {
+        guard dto.userId == userID, !dto.id.isEmpty, id == nil || dto.id == id else {
+            AppLog.persistence.error("Inconsistent plant record")
+            throw AppError.data
         }
     }
-    
-    private func loadPlants() {
-        if let data = UserDefaults.standard.data(forKey: saveKey),
-           let decoded = try? JSONDecoder().decode([Plant].self, from: data) {
-            plants = decoded
+
+    private func index(for plant: Plant) throws -> Int {
+        guard let index = plants.firstIndex(where: { $0.id == plant.id }) else { throw AppError.missing }
+        return index
+    }
+
+    private func serverID(at index: Int) throws -> String {
+        guard let id = plants[index].serverId else { throw AppError.data }
+        return id
+    }
+
+    private static func byServerID(_ plants: [Plant]) -> [String: Plant] {
+        plants.reduce(into: [:]) { index, plant in
+            if let id = plant.serverId { index[id] = plant }
         }
     }
 }

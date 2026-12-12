@@ -9,12 +9,12 @@ import Foundation
 
 // MARK: - API Response Models
 
-struct APIUser: Codable {
+struct APIUser: Codable, Equatable, Sendable {
     let id: String
     let email: String
 }
 
-struct APIPlant: Codable {
+struct APIPlant: Codable, Sendable {
     let id: String
     let userId: String
     let name: String
@@ -34,36 +34,36 @@ struct APIPlant: Codable {
     let deletedAt: String?
 }
 
-struct AuthResponse: Codable {
+struct AuthResponse: Codable, Sendable {
     let success: Bool
     let message: String
     let data: AuthData
 }
 
-struct AuthData: Codable {
+struct AuthData: Codable, Sendable {
     let token: String
     let user: APIUser
 }
 
-struct PlantsResponse: Codable {
+struct PlantsResponse: Codable, Sendable {
     let success: Bool
     let data: [APIPlant]
     let count: Int
 }
 
-struct CreatePlantResponse: Codable {
+struct CreatePlantResponse: Codable, Sendable {
     let success: Bool
     let message: String
     let data: APIPlant
 }
 
-struct WaterPlantResponse: Codable {
+struct WaterPlantResponse: Codable, Sendable {
     let success: Bool
     let message: String
     let data: APIPlant
 }
 
-struct CreatePlantRequest: Codable {
+struct CreatePlantRequest: Codable, Sendable {
     let name: String
     let species: String
     let imageName: String?
@@ -73,7 +73,7 @@ struct CreatePlantRequest: Codable {
     let isHealthy: Bool?
 }
 
-struct UpdatePlantRequest: Codable {
+struct UpdatePlantRequest: Codable, Sendable {
     let name: String?
     let species: String?
     let imageName: String?
@@ -83,50 +83,39 @@ struct UpdatePlantRequest: Codable {
     let location: String?
 }
 
-struct LoginRequest: Codable {
+struct LoginRequest: Codable, Sendable {
     let email: String
     let password: String
 }
 
-struct RegisterRequest: Codable {
+struct RegisterRequest: Codable, Sendable {
     let email: String
     let password: String
 }
 
-struct ForgotPasswordRequest: Codable {
+struct ForgotPasswordRequest: Codable, Sendable {
     let email: String
 }
 
-struct ForgotPasswordResponse: Codable {
+struct ForgotPasswordResponse: Codable, Sendable {
     let success: Bool
     let token: String
     let expiresAt: String
 }
 
-struct ResetPasswordRequest: Codable {
+struct ResetPasswordRequest: Codable, Sendable {
     let token: String
     let password: String
 }
 
-struct SimpleAPIResponse: Codable {
+struct SimpleAPIResponse: Codable, Sendable {
     let success: Bool
     let message: String
 }
 
-// MARK: - API Error Models
-
-struct APIError: Codable, Error, LocalizedError {
-    let message: String
-    let statusCode: Int?
-    
-    var errorDescription: String? {
-        return message
-    }
-}
-
 // MARK: - AI Models
 
-struct AIPlantAdviceRequest: Codable {
+struct AIPlantAdviceRequest: Codable, Sendable {
     let plantName: String
     let species: String
     let wateringFrequency: String
@@ -134,18 +123,18 @@ struct AIPlantAdviceRequest: Codable {
     let question: String
 }
 
-struct AIGeneralAdviceRequest: Codable {
+struct AIGeneralAdviceRequest: Codable, Sendable {
     let topic: String
     let question: String
 }
 
-struct AIAdviceResponse: Codable {
+struct AIAdviceResponse: Codable, Sendable {
     let success: Bool
     let message: String
     let data: AIAdviceData
 }
 
-struct AIAdviceData: Codable {
+struct AIAdviceData: Codable, Sendable {
     let topic: String?
     let plantName: String?
     let advice: String
@@ -158,17 +147,17 @@ struct AIAdviceData: Codable {
 
 // MARK: - AI History Models
 
-struct AIHistoryResponse: Codable {
+struct AIHistoryResponse: Codable, Sendable {
     let success: Bool
     let data: AIHistoryData
 }
 
-struct AIHistoryData: Codable {
+struct AIHistoryData: Codable, Sendable {
     let history: [AIChatHistoryItem]
     let pagination: Pagination
 }
 
-struct AIChatHistoryItem: Codable, Identifiable {
+struct AIChatHistoryItem: Codable, Sendable, Identifiable {
     let id: String
     let type: String
     let prompt: String
@@ -179,24 +168,11 @@ struct AIChatHistoryItem: Codable, Identifiable {
     let createdAt: String
 }
 
-struct Pagination: Codable {
+struct Pagination: Codable, Sendable {
     let total: Int
     let limit: Int
     let offset: Int
     let hasMore: Bool
-}
-
-// MARK: - API Configuration
-
-struct APIConfig {
-    #if targetEnvironment(simulator)
-    static let baseURL = "http://localhost:3000"
-    #else
-    static let baseURL = "http://192.168.5.157:3000"
-    #endif
-    static let authTokenKey = "auth_token"
-    static let userKey = "current_user"
-    static let timeout: TimeInterval = 30.0
 }
 
 // MARK: - Watering Frequency Mapping
