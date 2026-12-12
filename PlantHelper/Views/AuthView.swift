@@ -2,12 +2,20 @@ import SwiftUI
 
 struct AuthView: View {
     @EnvironmentObject private var app: AppContainer
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var email = ""
     @State private var password = ""
     @State private var isLogin = true
     @State private var issue: AppError?
     @State private var recover = false
     @State private var request: UUID?
+
+    private var switchModeTitle: LocalizedStringKey {
+        if dynamicTypeSize.isAccessibilitySize {
+            return isLogin ? "Создать аккаунт" : "Перейти ко входу"
+        }
+        return isLogin ? "Нет аккаунта? Зарегистрируйтесь" : "Уже есть аккаунт? Войдите"
+    }
 
     var body: some View {
         NavigationStack {
@@ -54,10 +62,9 @@ struct AuthView: View {
                     }
                     .disabled(app.busy)
 
-                    Button(isLogin ? "Нет аккаунта? Зарегистрируйтесь" : "Уже есть аккаунт? Войдите") {
-                        isLogin.toggle()
-                    }
-                    .disabled(app.busy)
+                    Button(switchModeTitle) { isLogin.toggle() }
+                        .multilineTextAlignment(.center)
+                        .disabled(app.busy)
 
                     if isLogin {
                         Button("Забыли пароль?") { recover = true }.font(.footnote).disabled(app.busy)
