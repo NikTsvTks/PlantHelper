@@ -100,7 +100,7 @@ xcodebuild -project PlantHelper.xcodeproj -scheme PlantHelper \
   -parallel-testing-enabled NO test
 ```
 
-Для запуска только Unit-тестов добавьте `-only-testing:PlantHelperTests`. Тесты используют URLProtocol, подмены сервисов и отдельные тестовые записи Keychain. Workflow GitHub Actions собирает приложение и запускает Unit-тесты на симуляторе; адрес backend и секреты для этого не требуются.
+Для запуска только Unit-тестов добавьте `-only-testing:PlantHelperTests`. Тесты используют URLProtocol, подмены сервисов и отдельные тестовые записи Keychain. Workflow GitHub Actions собирает приложение и запускает Unit-тесты на симуляторе. Адрес backend и секреты для этого не требуются.
 
 ## Известные ограничения
 
