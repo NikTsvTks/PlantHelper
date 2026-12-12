@@ -20,9 +20,11 @@ struct AIHistoryView: View {
         ZStack {
             if viewModel.isLoading && viewModel.historyItems.isEmpty {
                 ProgressView("Загрузка истории...")
-            } else if viewModel.historyItems.isEmpty, viewModel.issue != nil {
+            } else if viewModel.historyItems.isEmpty, let issue = viewModel.issue {
                 ContentUnavailableView {
                     Label("История недоступна", systemImage: "exclamationmark.circle")
+                } description: {
+                    Text(issue.localizedDescription)
                 } actions: {
                     Button("Повторить") { refreshID = UUID() }
                 }
@@ -49,7 +51,10 @@ struct AIHistoryView: View {
             guard pageID != nil else { return }
             await viewModel.loadMore()
         }
-        .appErrorAlert($viewModel.issue)
+        .appErrorAlert(Binding(
+            get: { viewModel.historyItems.isEmpty ? nil : viewModel.issue },
+            set: { viewModel.issue = $0 }
+        ))
     }
 
     // MARK: - Empty State

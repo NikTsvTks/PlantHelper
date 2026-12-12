@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var showingExportAlert = false
     @State private var showingImportAlert = false
     @State private var showingDeleteAllAlert = false
+    @State private var confirmingLogout = false
     
     private var plantsNeedingWater: [Plant] {
         plantStore.plants.filter { $0.needsWatering }
@@ -122,7 +123,7 @@ struct SettingsView: View {
                 Section {
                     Label("Аккаунт сервера", systemImage: "person.crop.circle")
                     Button(role: .destructive) {
-                        Task { await app.logout() }
+                        confirmingLogout = true
                     } label: {
                         SettingsRowView(title: "Выйти", icon: "arrow.right.square.fill", color: .red)
                     }
@@ -155,6 +156,12 @@ struct SettingsView: View {
         .alert("Импорт данных", isPresented: $showingImportAlert) {
             Button("OK", role: .cancel) { }
         } message: { Text("Импорт из файла пока недоступен.") }
+        .alert("Выйти из аккаунта?", isPresented: $confirmingLogout) {
+            Button("Отмена", role: .cancel) { }
+            Button("Выйти", role: .destructive) {
+                Task { await app.logout() }
+            }
+        } message: { Text("Локальные фотографии и кэш аккаунта будут удалены с этого устройства.") }
         .alert("Удалить все растения", isPresented: $showingDeleteAllAlert) {
             Button("Отмена", role: .cancel) { }
             Button("Удалить", role: .destructive) {
@@ -237,7 +244,7 @@ struct NotificationSettingsView: View {
             } header: {
                 Text("Типы уведомлений")
             } footer: {
-                Text("Получайте уведомления о необходимости полива и ухода за растениями")
+                Text("Доставка уведомлений пока недоступна.")
             }
         }
         .navigationTitle("Уведомления")
@@ -300,11 +307,13 @@ struct AboutView: View {
                         .font(.title)
                         .fontWeight(.bold)
                     
-                    Text("Версия 1.0.0")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                        Text("Версия \(version)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                     
-                    Text("Приложение для учета и ухода за растениями. Отслеживайте полив, здоровье и рост ваших зеленых друзей.")
+                    Text("Учёт растений, планирование полива и советы по уходу.")
                         .font(.body)
                         .multilineTextAlignment(.center)
                         .foregroundColor(.secondary)
@@ -312,13 +321,6 @@ struct AboutView: View {
                 .padding()
             }
             
-            Section {
-                Link("Оценить приложение", destination: URL(string: "https://apps.apple.com")!)
-                Link("Политика конфиденциальности", destination: URL(string: "https://example.com/privacy")!)
-                Link("Условия использования", destination: URL(string: "https://example.com/terms")!)
-            } header: {
-                Text("Ссылки")
-            }
         }
         .navigationTitle("О приложении")
         .navigationBarTitleDisplayMode(.inline)
@@ -334,11 +336,11 @@ struct HelpView: View {
                 }
                 
                 NavigationLink("Как настроить напоминания?") {
-                    HelpDetailView(title: "Как настроить напоминания?", content: "1. Перейдите в Настройки\n2. Выберите 'Уведомления'\n3. Настройте нужные параметры")
+                    HelpDetailView(title: "Как настроить напоминания?", content: "Доставка уведомлений о поливе пока недоступна. Предстоящие задачи можно посмотреть в календаре ухода.")
                 }
                 
                 NavigationLink("Как экспортировать данные?") {
-                    HelpDetailView(title: "Как экспортировать данные?", content: "1. Перейдите в Настройки\n2. Выберите 'Экспорт данных'\n3. Сохраните файл в удобном месте")
+                    HelpDetailView(title: "Как экспортировать данные?", content: "Экспорт списка растений в файл пока недоступен.")
                 }
             } header: {
                 Text("Часто задаваемые вопросы")

@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import SwiftUI
 
 enum AppError: LocalizedError, Equatable, Sendable {
@@ -45,7 +46,9 @@ enum ErrorHandler {
         case .http(403): return .forbidden
         case .http(404): return .missing
         case .http: return .server
-        case nil: return .unknown
+        case nil:
+            AppLog.application.error("Unclassified application error")
+            return .unknown
         }
     }
 }

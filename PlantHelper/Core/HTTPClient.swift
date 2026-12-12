@@ -5,6 +5,7 @@ enum AppLog {
     static let networking = Logger(subsystem: "ru.niktsvtks.PlantHelper", category: "networking")
     static let authentication = Logger(subsystem: "ru.niktsvtks.PlantHelper", category: "authentication")
     static let persistence = Logger(subsystem: "ru.niktsvtks.PlantHelper", category: "persistence")
+    static let application = Logger(subsystem: "ru.niktsvtks.PlantHelper", category: "application")
 }
 
 enum NetworkError: Error, Equatable, Sendable {

@@ -45,9 +45,10 @@ struct CalendarComponent: View {
                         .font(.title2)
                         .foregroundColor(.blue)
                 }
-                
+                .accessibilityLabel("Предыдущий месяц")
+
                 Spacer()
-                
+
                 Text(monthYearString)
                     .font(.title2)
                     .fontWeight(.semibold)
@@ -59,6 +60,7 @@ struct CalendarComponent: View {
                         .font(.title2)
                         .foregroundColor(.blue)
                 }
+                .accessibilityLabel("Следующий месяц")
             }
             .padding(.horizontal)
             
@@ -219,7 +221,7 @@ struct TasksForDateView: View {
                     .foregroundColor(.blue)
                     .font(.title2)
                 
-                Text("Задачи на \(selectedDate.formatted(date: .numeric, time: .omitted))")
+                Text("Задачи на \(selectedDate.formatted(.dateTime.day().month(.twoDigits).year().locale(Locale(identifier: "ru_RU"))))")
                     .font(.headline)
                     .fontWeight(.semibold)
                 
@@ -276,23 +278,26 @@ struct TaskRowView: View {
             
             Spacer()
             
-            Button(action: {
-                Task {
-                    do {
-                        try await plantStore.waterPlant(plant)
-                    } catch {
-                        plantStore.report(error)
+            if Calendar.current.isDateInToday(date) {
+                Button(action: {
+                    Task {
+                        do {
+                            try await plantStore.waterPlant(plant)
+                        } catch {
+                            plantStore.report(error)
+                        }
                     }
+                }) {
+                    Text("Выполнено")
+                        .font(.caption)
+                        .fontWeight(.medium)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.green)
+                        .cornerRadius(6)
                 }
-            }) {
-                Text("Выполнено")
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.green)
-                    .cornerRadius(6)
+                .disabled(plantStore.isMutating)
             }
         }
         .padding()

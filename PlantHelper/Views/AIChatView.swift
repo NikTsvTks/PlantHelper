@@ -11,6 +11,7 @@ struct AIChatView: View {
     private let apiService: any AIServiceProtocol
     @StateObject private var viewModel: AdviceViewModel
     @State private var request: UUID?
+    @FocusState private var questionFocused: Bool
 
     init(apiService: any AIServiceProtocol) {
         self.apiService = apiService
@@ -84,6 +85,9 @@ struct AIChatView: View {
             TextField("Например: Как правильно ухаживать за комнатными растениями?", text: $viewModel.question, axis: .vertical)
                 .textFieldStyle(RoundedBorderTextFieldStyle())
                 .lineLimit(3...6)
+                .focused($questionFocused)
+                .accessibilityLabel("Ваш вопрос")
+                .accessibilityIdentifier("aiQuestion")
         }
     }
     
@@ -91,6 +95,7 @@ struct AIChatView: View {
     
     private var getAdviceButton: some View {
         Button(action: {
+            questionFocused = false
             request = UUID()
         }) {
             HStack {
