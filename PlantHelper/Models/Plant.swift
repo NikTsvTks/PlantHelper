@@ -68,11 +68,9 @@ extension Plant {
     }
 
     func daysUntilNextWatering(on date: Date, calendar: Calendar) -> Int {
-        guard let lastWatered else { return 0 }
-        let days = calendar.dateComponents(
-            [.day], from: calendar.startOfDay(for: lastWatered), to: calendar.startOfDay(for: date)
-        ).day ?? 0
-        return max(0, wateringFrequency.days - max(0, days))
+        guard let due = nextWateringDate(relativeTo: date, calendar: calendar) else { return 0 }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: due).day ?? 0
+        return max(0, days)
     }
 
     func nextWateringDate(relativeTo date: Date, calendar: Calendar) -> Date? {

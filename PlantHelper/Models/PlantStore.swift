@@ -25,6 +25,7 @@ final class PlantStore: ObservableObject {
     private var generation = UUID()
     private var revision = 0
     private var isPruning = false
+    private var unconfirmedPhotos: Set<String> = []
 
     init(
         service: any PlantServiceProtocol, files: any PlantFilesProtocol, userID: String, namespace: String,
@@ -94,6 +95,7 @@ final class PlantStore: ObservableObject {
                     finishMigration?()
                     finishMigration = nil
                 }
+                unconfirmedPhotos.removeAll()
                 await prunePhotos()
             }
         } catch {
@@ -142,12 +144,12 @@ final class PlantStore: ObservableObject {
         guard !selection.isEmpty else { return }
         try await mutate {
             // The server deletes one plant at a time. Persist each acknowledged deletion.
-            for plant in selection {
+            for (offset, plant) in selection.enumerated() {
                 let index = try index(for: plant)
                 try await service.deletePlant(id: serverID(at: index))
                 try checkActive()
                 plants.remove(at: index)
-                if await persist() { await prunePhotos() }
+                if offset < selection.count - 1, await persist() { await prunePhotos() }
             }
         }
     }
@@ -162,6 +164,7 @@ final class PlantStore: ObservableObject {
         mutationError = nil
         phase = .idle
         legacy.removeAll()
+        unconfirmedPhotos.removeAll()
         finishMigration = nil
     }
 
@@ -171,8 +174,11 @@ final class PlantStore: ObservableObject {
         isMutating = true
         generation = UUID()
         if phase == .loading { phase = plants.isEmpty ? .idle : .loaded }
+        let previouslyUnconfirmed = unconfirmedPhotos
         defer { isMutating = false }
         try await operation()
+        guard active else { throw CancellationError() }
+        unconfirmedPhotos = previouslyUnconfirmed
         phase = .loaded
         if await persist() { await prunePhotos() }
     }
@@ -181,7 +187,11 @@ final class PlantStore: ObservableObject {
         guard let data else { return plant }
         var result = plant
         do {
-            result.imageName = try await files.savePhoto(data)
+            let name = try await files.savePhoto(data)
+            guard active else { throw CancellationError() }
+            result.imageName = name
+            // A transport failure can come after the server saves the name.
+            unconfirmedPhotos.insert(name)
         } catch {
             if isCancellation(error) { throw CancellationError() }
             reportStorageError()
@@ -208,7 +218,7 @@ final class PlantStore: ObservableObject {
         isPruning = true
         defer { isPruning = false }
         do {
-            try await files.removePhotos(except: Set(plants.compactMap(\.imageName)))
+            try await files.removePhotos(except: unconfirmedPhotos.union(plants.compactMap(\.imageName)))
         } catch {
             if !isCancellation(error) { reportStorageError() }
         }
