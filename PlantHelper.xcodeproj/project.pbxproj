@@ -27,7 +27,8 @@
 		218563952E9BBD5800D8901C /* PlantHelper.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PlantHelper.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		218563A22E9BBD5A00D8901C /* PlantHelperTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PlantHelperTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		218563AC2E9BBD5A00D8901C /* PlantHelperUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PlantHelperUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		EAD43F71AA00000000000001 /* Config/App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/App.xcconfig; sourceTree = SOURCE_ROOT; };
+		EAD43F71AA00000000000001 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
+		EAD43F71AA00000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -80,7 +81,7 @@
 				218563A52E9BBD5A00D8901C /* PlantHelperTests */,
 				218563AF2E9BBD5A00D8901C /* PlantHelperUITests */,
 				218563962E9BBD5800D8901C /* Products */,
-				21CD5ED730CD764700FBEF81 /* Recovered References */,
+				EAD43F71AA00000000000003 /* Config */,
 			);
 			sourceTree = "<group>";
 		};
@@ -94,12 +95,13 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		21CD5ED730CD764700FBEF81 /* Recovered References */ = {
+		EAD43F71AA00000000000003 /* Config */ = {
 			isa = PBXGroup;
 			children = (
-				EAD43F71AA00000000000001 /* Config/App.xcconfig */,
+				EAD43F71AA00000000000001 /* App.xcconfig */,
+				EAD43F71AA00000000000002 /* Info.plist */,
 			);
-			name = "Recovered References";
+			path = Config;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */

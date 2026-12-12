@@ -36,9 +36,13 @@ final class AppContainer: ObservableObject {
 
     static func live() -> AppContainer {
         #if DEBUG
-        let arguments = ProcessInfo.processInfo.arguments
-        if arguments.contains("-planthelper-fixtures") { return fixtures(signedIn: true) }
-        if arguments.contains("-planthelper-signed-out-fixture") { return fixtures(signedIn: false) }
+        let process = ProcessInfo.processInfo
+        if process.arguments.contains("-planthelper-fixtures") { return fixtures(signedIn: true) }
+        if process.arguments.contains("-planthelper-signed-out-fixture")
+            || process.environment["PLANTHELPER_TEST_HOST"] == "1"
+            || process.environment["XCTestConfigurationFilePath"] != nil {
+            return fixtures()
+        }
         #endif
 
         let url = AppConfiguration.current.baseURL
