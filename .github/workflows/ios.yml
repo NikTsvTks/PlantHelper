@@ -1,0 +1,27 @@
+name: iOS build and unit tests
+
+'on':
+  push:
+    branches: [main, develop, fix_bugs_test, refactoring_project, 'refactor/**']
+  pull_request:
+    branches: [main, develop, fix_bugs_test]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and test on iOS Simulator
+        run: |
+          xcodebuild -version
+          xcodebuild -project PlantHelper.xcodeproj -scheme PlantHelper \
+            -destination 'platform=iOS Simulator,name=iPhone Duo,OS=27.1' \
+            -parallel-testing-enabled NO -only-testing:PlantHelperTests test
